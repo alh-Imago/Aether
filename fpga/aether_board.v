@@ -6,6 +6,14 @@
 //   'C' cell addr d2 d1 d0    write a cell's config (see aether_cell.v)
 //   'P' cell port value       send a packet into any cell port, no history
 //   'Q'                       -> 'q' once the grid is idle, 'b' if still busy
+// Traffic test (two on-chip packet sources, channel 0 and 1):
+//   'G' ch cell port value period(2) count(2) edge
+//                             set a source: one packet every `period` clocks,
+//                             `count` of them; `edge` is where they should exit
+//   'T'                       start both sources
+//   'S'                       -> 's', then clocks(3) done0(3) done1(3)
+//                             ok0(2) ok1(2) total(2), high byte first
+// While a run is going, packets leaving the grid are counted, not reported.
 // Board to host, whenever a packet leaves the grid:
 //   'o' edge value history    edge: N 0..W-1, E W.., S W+H.., W 2W+H..
 // cell = y * W + x.  Ports and history codes: 0=N 1=E 2=S 3=W, 4=none.
@@ -36,21 +44,26 @@ module aether_board #(
 
     // ---- command parser -------------------------------------------------
     reg [7:0]  cmd = 0;
-    reg [2:0]  need = 0;
-    reg [39:0] args = 0;                      // last five bytes, newest low
+    reg [3:0]  need = 0;
+    reg [71:0] args = 0;                      // last nine bytes, newest low
     reg [23:0] gap = 0;
     reg        do_cfg = 0, do_pkt = 0, do_rst = 0, do_id = 0, do_q = 0;
-    wire [39:0] next_args = {args[31:0], rb};
+    reg        do_gen = 0, do_start = 0, do_stat = 0;
+    wire [71:0] next_args = {args[63:0], rb};
 
     always @(posedge clk) begin
         do_cfg <= 0; do_pkt <= 0; do_rst <= 0; do_id <= 0; do_q <= 0;
+        do_gen <= 0; do_start <= 0; do_stat <= 0;
         if (rbv) begin
             gap <= 0;
             if (need == 0) begin
                 cmd <= rb;
                 case (rb)
-                    "C": need <= 3'd5;
-                    "P": need <= 3'd3;
+                    "C": need <= 4'd5;
+                    "P": need <= 4'd3;
+                    "G": need <= 4'd9;
+                    "T": do_start <= 1;
+                    "S": do_stat <= 1;
                     "R": do_rst <= 1;
                     "I": do_id <= 1;
                     "Q": do_q <= 1;
@@ -62,6 +75,7 @@ module aether_board #(
                 if (need == 1) begin
                     if (cmd == "C") do_cfg <= 1;
                     if (cmd == "P") do_pkt <= 1;
+                    if (cmd == "G") do_gen <= 1;
                 end
             end
         end else if (need != 0) begin
@@ -75,24 +89,76 @@ module aether_board #(
     wire [5:0]  cfg_addr = args[29:24];
     wire [19:0] cfg_data = args[19:0];
 
-    // ---- injection: one packet waiting to be taken -----------------------
-    reg       inj = 0;
-    reg [7:0] inj_cell = 0, inj_value = 0;
-    reg [1:0] inj_port = 0;
-    wire [N-1:0] inj_taken;
+    // ---- injection: host packets (channel 0) and the two traffic sources ---
+    reg        host_inj = 0;
+    reg        running = 0;
+    reg [7:0]  src_cell [0:1], src_value [0:1], src_edge [0:1];
+    reg [1:0]  src_port [0:1];
+    reg [15:0] period [0:1], count [0:1], todo [0:1], owed [0:1], timer [0:1];
+    reg [15:0] ok [0:1];
+    reg [23:0] done_at [0:1];
+    reg [23:0] clocks = 0;
+    reg [15:0] total = 0;
+
+    wire [N-1:0] taken0, taken1;
+    wire valid0 = host_inj || (running && owed[0] != 0);
+    wire valid1 = running && owed[1] != 0;
+    wire inj = valid0 || valid1;
+
+    wire gsel = args[64];                     // 'G' channel
+    integer s;
 
     always @(posedge clk) begin
-        if (grid_rst) inj <= 0;
-        else if (do_pkt) begin
-            inj <= 1;
-            inj_cell <= args[23:16];
-            inj_port <= args[9:8];
-            inj_value <= args[7:0];
-        end else if (|inj_taken) inj <= 0;
+        if (grid_rst) begin
+            host_inj <= 0;
+        end else if (do_pkt) begin
+            host_inj <= 1;
+            src_cell[0] <= args[23:16];
+            src_port[0] <= args[9:8];
+            src_value[0] <= args[7:0];
+        end else if (|taken0) host_inj <= 0;
+
+        if (do_gen) begin
+            src_cell[gsel]  <= args[63:56];
+            src_port[gsel]  <= args[49:48];
+            src_value[gsel] <= args[47:40];
+            period[gsel]    <= args[39:24];
+            count[gsel]     <= args[23:8];
+            src_edge[gsel]  <= args[7:0];
+        end
+    end
+
+    wire [1:0] fire = {running && todo[1] != 0 && timer[1] == 0,
+                       running && todo[0] != 0 && timer[0] == 0};
+    wire [1:0] took = {valid1 && |taken1, running && owed[0] != 0 && |taken0};
+
+    always @(posedge clk) begin
+        if (grid_rst) begin
+            running <= 0;
+            for (s = 0; s < 2; s = s + 1) begin todo[s] <= 0; owed[s] <= 0; end
+        end else if (do_start) begin
+            running <= 1;
+            for (s = 0; s < 2; s = s + 1) begin
+                todo[s] <= count[s]; owed[s] <= 0; timer[s] <= 0;
+                done_at[s] <= 0;
+            end
+        end else if (running) begin
+            for (s = 0; s < 2; s = s + 1) begin
+                if (fire[s]) begin
+                    todo[s] <= todo[s] - 1'b1;
+                    timer[s] <= period[s] - 1'b1;
+                end else if (timer[s] != 0) timer[s] <= timer[s] - 1'b1;
+                owed[s] <= owed[s] + fire[s] - took[s];
+                if (took[s] && owed[s] == 1 && todo[s] == 0) done_at[s] <= clocks;
+            end
+            if (todo[0] == 0 && todo[1] == 0 && owed[0] == 0 && owed[1] == 0
+                && !(|cell_busy)) running <= 0;
+        end
     end
 
     // ---- grid -------------------------------------------------------------
     wire [3:0]  iv [0:N-1], ir [0:N-1], ov [0:N-1], ordy [0:N-1], here [0:N-1];
+    wire [3:0]  here0 [0:N-1], here1 [0:N-1];
     wire [31:0] id [0:N-1];
     wire [11:0] ih [0:N-1];
     wire [7:0]  od [0:N-1];
@@ -119,23 +185,27 @@ module aether_board #(
                 .out_data(od[C]), .out_hist(oh[C]));
             assign cell_busy[C] = |ov[C];
             for (p = 0; p < 4; p = p + 1) begin : inj_sel
-                assign here[C][p] = inj && inj_cell == C && inj_port == p;
+                assign here0[C][p] = valid0 && src_cell[0] == C && src_port[0] == p;
+                assign here1[C][p] = valid1 && src_cell[1] == C && src_port[1] == p;
+                assign here[C][p] = here0[C][p] | here1[C][p];
             end
-            assign inj_taken[C] = |(here[C] & ir[C]);
+            assign taken0[C] = |(here0[C] & ir[C]);
+            assign taken1[C] = |(here1[C] & ir[C]);
 
 // Port p of this cell takes an injected packet first, otherwise the
 // neighbour's opposite port q, otherwise nothing (edge E, output only).
 `define PORT(p, q, there, D, E) \
     if (there) begin : l``p \
         assign iv[C][p] = here[C][p] | ov[D][q]; \
-        assign id[C][p*8 +: 8] = here[C][p] ? inj_value : od[D]; \
+        assign id[C][p*8 +: 8] = here1[C][p] ? src_value[1] : \
+                                here0[C][p] ? src_value[0] : od[D]; \
         assign ih[C][p*3 +: 3] = here[C][p] ? 3'd4 : oh[D]; \
         assign ordy[C][p] = ir[D][q] & ~here[D][q]; \
     end else begin : e``p \
         assign iv[C][p] = here[C][p]; \
-        assign id[C][p*8 +: 8] = inj_value; \
+        assign id[C][p*8 +: 8] = here1[C][p] ? src_value[1] : src_value[0]; \
         assign ih[C][p*3 +: 3] = 3'd4; \
-        assign ordy[C][p] = edge_take[E]; \
+        assign ordy[C][p] = running | edge_take[E]; \
         assign edge_v[E] = ov[C][p]; \
         assign edge_d[(E)*8 +: 8] = od[C]; \
         assign edge_h[(E)*3 +: 3] = oh[C]; \
@@ -159,17 +229,40 @@ module aether_board #(
             if (edge_v[i]) begin pick = i; found = 1; end
     end
 
-    wire idle = !inj && !(|cell_busy) && !do_pkt;
+    wire idle = !inj && !running && !do_start && !(|cell_busy) && !do_pkt;
     reg  rst_pending = 0, id_pending = 0, q_pending = 0;
     reg [BUSY_BITS-1:0] q_timer = 0;
-    reg [31:0] buffer = 0;                    // next byte in the low 8 bits
-    reg [2:0]  left = 0;
+    reg [127:0] buffer = 0;                   // next byte in the low 8 bits
+    reg [4:0]  left = 0;
+    reg        stat_pending = 0;
+
+    // Count what leaves the grid during a run.
+    reg [4:0]  leaving;
+    reg [1:0]  good;
+    integer    j;
+    always @* begin
+        leaving = 0;
+        for (j = 0; j < EDGE; j = j + 1) leaving = leaving + edge_v[j];
+        good[0] = edge_v[src_edge[0]] && edge_d[src_edge[0]*8 +: 8] == src_value[0];
+        good[1] = edge_v[src_edge[1]] && edge_d[src_edge[1]*8 +: 8] == src_value[1];
+    end
+    always @(posedge clk) begin
+        if (do_start) begin
+            clocks <= 0; total <= 0; ok[0] <= 0; ok[1] <= 0;
+        end else if (running) begin
+            clocks <= clocks + 1'b1;
+            total <= total + leaving;
+            ok[0] <= ok[0] + good[0];
+            ok[1] <= ok[1] + good[1];
+        end
+    end
 
     always @(posedge clk) begin
         tsend <= 0;
         edge_take <= 0;
         if (do_rst) begin rst_pending <= 1; q_pending <= 0; end
         if (do_id) id_pending <= 1;
+        if (do_stat) stat_pending <= 1;
         if (do_q) begin q_pending <= 1; q_timer <= 0; end
         else if (q_pending && !(&q_timer)) q_timer <= q_timer + 1'b1;
 
@@ -177,14 +270,22 @@ module aether_board #(
             if (!tbusy && !tsend) begin
                 tdata <= buffer[7:0];
                 tsend <= 1;
-                buffer <= {8'd0, buffer[31:8]};
+                buffer <= {8'd0, buffer[127:8]};
                 left <= left - 1'b1;
             end
         end else if (rst_pending) begin
             buffer <= "r"; left <= 1; rst_pending <= 0;
         end else if (id_pending) begin
-            buffer <= {8'(H), 8'(W), "E", "A"}; left <= 4; id_pending <= 0;
-        end else if (found && edge_take == 0 && !grid_rst) begin
+            buffer <= {8'(H), 8'(W), "E", "A"}; left <= 5'd4; id_pending <= 0;
+        end else if (stat_pending) begin
+            // reversed here because the low byte goes first
+            buffer <= {total[7:0], total[15:8], ok[1][7:0], ok[1][15:8],
+                       ok[0][7:0], ok[0][15:8],
+                       done_at[1][7:0], done_at[1][15:8], done_at[1][23:16],
+                       done_at[0][7:0], done_at[0][15:8], done_at[0][23:16],
+                       clocks[7:0], clocks[15:8], clocks[23:16], "s"};
+            left <= 16; stat_pending <= 0;
+        end else if (found && edge_take == 0 && !grid_rst && !running) begin
             buffer <= {5'd0, edge_h[pick*3 +: 3], edge_d[pick*8 +: 8], pick, "o"};
             left <= 4;
             edge_take <= {{(EDGE-1){1'b0}}, 1'b1} << pick;
@@ -198,5 +299,5 @@ module aether_board #(
     // LEDs (active low): heartbeat, grid busy, waiting injection.
     reg [24:0] beat = 0;
     always @(posedge clk) beat <= beat + 1'b1;
-    assign led_n = ~{3'b000, inj, |cell_busy, beat[24]};
+    assign led_n = ~{2'b00, running, inj, |cell_busy, beat[24]};
 endmodule

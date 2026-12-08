@@ -108,3 +108,23 @@ Tang Nano 20K, built and loaded on Alan's OptiPlex: LUT4 3366 of 20736, ALU 600,
 DFF 653, RAM16 96 of 648, Fmax 98 MHz against 27 needed. All five order-job
 layouts gave the same outputs as the simulator. Serial link: the second SIPEED
 interface (`/dev/ttyUSB2` on that machine).
+
+## 2026-12-08, traffic test (simulation)
+
+`host/traffic.py`. Two on-chip sources. "Shared road": A and B join, share 4
+cells and are split by history at the end. "Separate rows": 4 cells each, no
+history. 100 packets per source, one every `period` clocks.
+
+| Period per source | Shared, 4 cells | Separate, 8 cells |
+|---|---|---|
+| 16 | 1593 clocks | 1591 clocks |
+| 4 | 405 | 403 |
+| 2 (flat out) | 405 | 205 |
+
+- A cell takes at most one packet every 2 clocks. Up to a period of 4 per source
+  the shared road keeps up; beyond that it takes twice as long.
+- Flat out, the fixed N-first priority serves all of A before B is let through
+  (A done at clock 199, B at 399).
+- Nothing lost or misrouted in any run, including a gate-level check of the
+  synthesised design (20 packets, period 2).
+- Board build with the traffic sources: LUT4 4756 of 20736, Fmax 92 MHz.

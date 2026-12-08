@@ -4,8 +4,11 @@ Next
 - [x] Run the 4 x 4 board design on the Tang (2026-12-08, all pass).
 - [ ] `--size` option; build upwards to find the real limit (estimate: 8 x 8
       comfortable, 9 x 9 stretch).
-- [ ] Traffic test: how long packets wait at a busy join, shared link against
-      separate links.
+- [x] Traffic test built and run in simulation (2026-12-08).
+- [ ] Run the traffic test on the board.
+- [ ] Cell rules for training / setup: how two inputs and the held byte change
+      the outcome, and tuning by changing rules.
+- [ ] Fair turn-taking between ports, instead of fixed N-first priority?
 
 Later
 - [ ] One run on the board's serial port answered `.0Ki` instead of the

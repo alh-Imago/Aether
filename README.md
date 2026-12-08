@@ -37,6 +37,7 @@ The Verilog tests need `iverilog`; the cost build needs `yosys` and
     openFPGALoader -b tangnano20k fpga/build/aether_board.fs
     sleep 3
     python3 -m host.aether_host
+    python3 -m host.traffic
 
 The load is to SRAM, so it is gone after a power cycle.
 
