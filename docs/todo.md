@@ -10,8 +10,7 @@ Next
 - [x] Wait-for-partner rule in simulator and front end (2026-12-08).
 - [ ] Wait-for-partner in the hardware cell; measure the LUT cost.
 - [ ] Alan thinking about a FIFO for waiting arrivals (pipelining). Until then a
-  second arrival from the same side replaces the first. Decide:
-  (now: replaces it).
+  second arrival from the same side replaces the first.
 - [ ] Maybe: a fixed-side subtract, so "N minus W" can ignore arrival order.
 - [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
