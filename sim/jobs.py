@@ -38,14 +38,50 @@ def separate_links():
     return g
 
 
-def run_order(g, order, value=42):
+def run_order(g, order, value=42, at=(1, 1)):
     """Send the sources one at a time. Returns what leaves the grid."""
     g.reset()
     for source in order:
-        g.inject((1, 1), FROM[source], value)
+        g.inject(at, FROM[source], value)
         g.run()
     return [o[3] for o in g.outputs]
 
 
 def cells_used(g):
     return len(g.rules)
+
+
+# Longer reach: the join is at (0,1) and there are `relays` plain cells between
+# it and the deciding cell. Use run_order(g, order, at=JOIN).
+JOIN = (0, 1)
+
+
+def long_link(relays, mark="keep"):
+    """Shared link, path history. Relays keep or overwrite the history."""
+    g = Grid(width=relays + 3, mode="path")
+    for port in FROM.values():
+        g.set_rule(JOIN, port, out=("E",))
+    for x in range(1, relays + 1):
+        g.set_rule((x, 1), "W", out=("E",), mark=mark)
+    c = (relays + 1, 1)
+    g.set_rule(c, "W", "N", op="add", k="held", store=10, out=("E",))
+    g.set_rule(c, "W", "W", op="add", k="held", store=20, out=("E",))
+    g.set_rule((relays + 2, 1), "W", out=("E",))
+    return g
+
+
+def long_separate(relays):
+    """No history: B gets its own row of cells all the way along."""
+    g = Grid(width=relays + 3, mode="none")
+    c = relays + 1
+    g.set_rule(JOIN, "N", out=("E",))
+    g.set_rule(JOIN, "W", out=("N",))
+    g.set_rule((0, 0), "S", out=("E",))
+    for x in range(1, relays + 1):
+        g.set_rule((x, 1), "W", out=("E",))
+        g.set_rule((x, 0), "W", out=("E",))
+    g.set_rule((c, 0), "W", out=("S",))
+    g.set_rule((c, 1), "W", op="add", k="held", store=10, out=("E",))
+    g.set_rule((c, 1), "N", op="add", k="held", store=20, out=("E",))
+    g.set_rule((c + 1, 1), "W", out=("E",))
+    return g

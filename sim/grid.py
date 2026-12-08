@@ -4,6 +4,8 @@ Option A: the history picks which stored rule runs.
 Option B: each cell holds one byte (starts at 0). A rule can use it as its
 operand (k="held") and can overwrite it afterwards (store="in", "out" or a
 number).
+Longer reach: a rule either writes its own history onto the packet it sends
+(mark="own", the default) or passes the arriving history on (mark="keep").
 
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
@@ -44,6 +46,7 @@ class Rule:
     k: object = 0  # a number, or "held"
     out: tuple = ()  # ports to send the result to
     store: object = None  # None, "in", "out" or a number
+    mark: str = "own"  # history put on outgoing packets: "own" or "keep"
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,7 @@ class Grid:
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None):
+                 store=None, mark="own"):
         self._check_cell(cell)
         if port not in PORTS or history not in PORTS + (START, ANY):
             raise ValueError("bad port or history")
@@ -87,9 +90,11 @@ class Grid:
             raise ValueError("k must be a number or 'held'")
         if not (store is None or isinstance(store, int) or store in ("in", "out")):
             raise ValueError("store must be None, 'in', 'out' or a number")
+        if mark not in ("own", "keep"):
+            raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
-        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store)
+        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store, mark)
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -134,7 +139,8 @@ class Grid:
             if result is not None:
                 result &= 0xFF
                 for out in rule.out:
-                    self._send(cell, port, out, result)
+                    marked = port if rule.mark == "own" else packet_history
+                    self._send(cell, marked, out, result)
             new = {None: None, "in": value, "out": result}.get(rule.store, rule.store)
             if new is not None:
                 self.held[cell] = new & 0xFF
@@ -142,10 +148,10 @@ class Grid:
             Event(self.tick, cell, port, history, value, rule, result,
                   held, self.held.get(cell, 0)))
 
-    def _send(self, cell, came_in_on, out, value):
+    def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]
         if 0 <= x < self.width and 0 <= y < self.height:
-            self.pending.append(((x, y), OPPOSITE[out], came_in_on, value))
+            self.pending.append(((x, y), OPPOSITE[out], history, value))
         else:
             self.outputs.append((self.tick, cell, out, value))
 

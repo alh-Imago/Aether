@@ -29,3 +29,20 @@ A-then-B and B-then-A. See `sim/jobs.py`, run `python3 -m examples.order_job`.
   lookup. Needs LUT figures from an FPGA build to compare fairly.
 - Only one step: if one more shared cell sits between B and C, the difference
   is lost before it reaches C.
+
+## 2026-12-08, longer reach (keep or overwrite)
+
+A rule now chooses what history goes on the packet it sends: its own arrival
+port (`mark="own"`) or the one that arrived (`mark="keep"`). No extra bits in
+the packet; one extra bit in each rule. Run
+`python3 -m examples.longer_reach`.
+
+- With relays keeping, the order job works at every distance tried (0 to 20
+  relay cells). With relays overwriting it fails from 1 relay.
+- Cells used: n + 3 with history, 2n + 5 with a separate row for B, for n
+  relays. This is for this hand-built layout and counts cells, not LUTs or
+  wires.
+- Still only one mark: of two joins in a row, a packet can carry the route into
+  one of them, not both.
+- With "keep" the field is no longer strictly "one step back". It behaves as a
+  small tag, written where a rule chooses and read further on.

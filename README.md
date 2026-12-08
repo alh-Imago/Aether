@@ -20,6 +20,7 @@ From the repo root (Python 3, nothing to install):
     python3 -m unittest discover -s tests
     python3 -m examples.two_routes
     python3 -m examples.order_job
+    python3 -m examples.longer_reach
 
 ## Idea
 
