@@ -46,3 +46,38 @@ the packet; one extra bit in each rule. Run
   one of them, not both.
 - With "keep" the field is no longer strictly "one step back". It behaves as a
   small tag, written where a rule chooses and read further on.
+
+## 2026-12-08, LUT cost on the Tang Nano 20K
+
+`fpga/cost_tang.sh`; Yosys 0.71 (`synth_gowin -nowidelut`) and
+nextpnr-himbaechel-gowin, 27 MHz target, seed 1. 8-bit parallel links.
+Figures from a cloud machine; nothing loaded on a board.
+
+One cell, synthesis only:
+
+| Version | LUT | ALU | FF | RAM16 |
+|---|---|---|---|---|
+| no history | 128 | 16 | 20 | 5 |
+| history, full table | 143 | 16 | 23 | 10 |
+| history, match | 143 | 16 | 23 | 6 |
+
+3 x 3 grid, placed and routed, harness included:
+
+| Version | LUT4 | per cell, about | vs no history | RAM16 | DFF | Fmax |
+|---|---|---|---|---|---|---|
+| no history | 1386 | 154 | - | 45 | 382 | 175 MHz |
+| history, full table | 1792 | 199 | +29% | 90 | 412 | 134 MHz |
+| history, match | 1562 | 174 | +13% | 54 | 412 | 181 MHz |
+
+- "Match" keeps two rules per port and one history code to choose between them.
+  The order and longer-reach jobs need no more than that.
+- On these figures match pays for itself when sharing links saves more than
+  about 12% of the cells; the full table, more than about 22%. Where nothing is
+  shared, the history is pure overhead.
+- Longer-reach job at 0 relays, estimated from the per-cell figures: 3 match
+  cells (about 520 LUT4) against 5 plain cells (about 770).
+- One seed, so treat small Fmax differences as noise.
+- The Verilog cell matches the Python simulator on random rules and packets,
+  one cell at a time. The grid has not been simulated as a whole.
+- Limits of this cell: at most one packet per two clocks; cells sending into
+  each other in a ring can deadlock; serial links not built or costed.

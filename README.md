@@ -4,7 +4,8 @@ An experiment in event-driven computing: cells with local state, no central
 dispatcher, where the path data has taken can influence the result.
 
 **Status (2026-12-08):** simulator with options A (the history picks which
-stored rule runs) and B (each cell holds one byte). No hardware yet.
+stored rule runs) and B (each cell holds one byte). A Verilog cell exists for
+costing on the Tang Nano 20K; nothing has run on a board.
 
 ## Layout and use
 
@@ -13,6 +14,7 @@ stored rule runs) and B (each cell holds one byte). No hardware yet.
 | `sim/` | the simulator |
 | `tests/` | all tests |
 | `examples/` | small runnable demonstrations |
+| `fpga/` | Verilog cell and the Tang cost build |
 | `docs/` | notes and findings |
 
 From the repo root (Python 3, nothing to install):
@@ -21,6 +23,10 @@ From the repo root (Python 3, nothing to install):
     python3 -m examples.two_routes
     python3 -m examples.order_job
     python3 -m examples.longer_reach
+    fpga/cost_tang.sh
+
+The Verilog tests need `iverilog`; the cost build needs `yosys` and
+`nextpnr-himbaechel-gowin` (or the `yowasp-` versions).
 
 ## Idea
 
