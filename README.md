@@ -1,0 +1,51 @@
+# Aether
+
+An experiment in event-driven computing: cells with local state, no central
+dispatcher, where the path data has taken can influence the result.
+
+**Status (2026-12-08):** starting point only. Nothing built yet.
+
+## Idea
+
+Cells act when information arrives. Each holds local state and can do four
+jobs: event detection, state, transformation and routing.
+
+The addition to test first: persistence comes from the history of the data's
+path, even one step back, rather than a spiking neural design. Data plus its
+path influences the result, and so the cell itself.
+
+The starting proposal came out of a conversation with an AI system
+(ChatGPT). "Aether" is a provisional name.
+
+## Rules
+
+- No hidden central coordinator.
+- Deterministic replay: every event and state change can be examined.
+
+## First experiment
+
+1. Simulate a 4 x 4 grid with dedicated links between neighbours.
+2. Run it with path history on and off, on a job where order matters
+   (A then B against B then A).
+3. Give the history-off version the same extra bits as ordinary state.
+4. Define what happens when two packets arrive on the same clock.
+
+**Question to answer:** what can path history do that plain cell state can't?
+
+## Open
+
+- 4-way or 8-way links.
+- Serial links between cells: framing and "not ready" signalling.
+- What a cell does with the history.
+- Competing interpretations (a later stage) have no mechanism yet.
+
+## Related work and caution
+
+Event-driven computing is well established (dataflow machines, asynchronous
+logic, neuromorphic chips). No novelty is claimed. The idea is close to the
+two-arrival firing model in Imago UniCell, with some overlap with Hex-N.
+
+## Licence
+
+Software: MIT (`LICENSE`). Hardware: CERN-OHL-P v2 (`LICENSE-HARDWARE`).
+See `NOTICE`.
