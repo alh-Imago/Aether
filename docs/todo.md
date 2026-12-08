@@ -12,6 +12,9 @@ Next
 - [x] Opposite outputs and turn-by-sign, singles and pairs (simulator).
 - [x] Pair rules and turn-by-sign in the hardware cell; cost measured (2026-12-08).
 - [x] Run the pair board on Alan's Tang (2026-12-08, all pass).
+- [x] Weighted links, first rules, in simulator and front end (2026-12-08).
+- [ ] Links: strengthen on meeting alone? lock? fade? (Alan to try first)
+- [ ] Weighted links in hardware; measure cost.
 - [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.

@@ -29,6 +29,12 @@ single, two for a pair, so N then W sends to S and E). With turn=True the
 result, read as a signed byte, rotates those outputs one step: positive
 clockwise, negative anticlockwise, zero not at all.
 
+Weighted link (link=T, 1 to 7, instead of turn): the entry keeps a score, -8 to
++7. Each result adds one if positive, takes one if negative, and leaves it if
+zero. The SCORE then steers: at +T or above the outputs turn clockwise, at -T or
+below anticlockwise, otherwise not at all. The score is updated first. Nothing
+fades or locks. reset() forgets scores unless keep_links=True.
+
 Modes (set for the whole grid):
   none   rules see the arrival port only
   path   rules also see the history carried in the packet
@@ -44,6 +50,7 @@ from dataclasses import dataclass
 PORTS = ("N", "E", "S", "W")
 START = "-"   # no history: injected from outside, or first arrival at a cell
 ANY = "*"     # rule matches any history
+SCORE_MIN, SCORE_MAX = -8, 7
 MODES = ("none", "path", "state")
 
 STEP = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
@@ -69,14 +76,27 @@ class Rule:
     mark: str = "own"  # history put on outgoing packets: "own" or "keep"
     swap: bool = False  # pair rules: compute "second op first"
     turn: bool = False  # rotate the outputs by the sign of the result
+    link: int = 0  # 1 to 7: steer by a learned score with this threshold
 
 
-def outputs(rule, inputs, result):
+def sign(byte):
+    """-1, 0 or 1 for a byte read as signed."""
+    return 0 if byte == 0 else 1 if byte < 128 else -1
+
+
+def turning(rule, result, score):
+    """Steps clockwise (-1, 0 or 1) for a rule's outputs."""
+    if rule.link:
+        return 1 if score >= rule.link else -1 if score <= -rule.link else 0
+    return sign(result) if rule.turn else 0
+
+
+def outputs(rule, inputs, result, score=0):
     """The sides a rule sends to, given the input side(s) and the result."""
     sides = ([OPPOSITE[p] for p in inputs] if rule.out == "opposite"
              else list(rule.out))
-    if rule.turn:
-        step = 0 if result == 0 else 1 if result < 128 else -1
+    step = turning(rule, result, score)
+    if step:
         sides = [PORTS[(PORTS.index(p) + step) % 4] for p in sides]  # NESW = clockwise
     return tuple(sides)
 
@@ -96,6 +116,7 @@ class Event:
     first: object = None  # the queued value used up by this arrival
     first_port: str = ""  # and the side it came from
     sent: tuple = ()  # the sides the result actually went to
+    score: object = None  # (before, after) if the rule has a weighted link
 
 
 class Grid:
@@ -107,10 +128,13 @@ class Grid:
         self.width, self.height, self.mode = width, height, mode
         self.depth = depth  # queue length on paired sides
         self.rules = {}  # (x, y) -> {(port, history): Rule}
+        self.scores = {}  # (cell, (port, history)) -> learned score
         self.reset()
 
-    def reset(self):
+    def reset(self, keep_links=False):
         """Clear all run-time state. Rules are kept."""
+        if not keep_links:
+            self.scores = {}
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
@@ -122,7 +146,7 @@ class Grid:
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None, mark="own", swap=False, turn=False):
+                 store=None, mark="own", swap=False, turn=False, link=0):
         self._check_cell(cell)
         pair = len(port) == 2
         if pair:
@@ -147,11 +171,16 @@ class Grid:
             raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
+        if not (isinstance(link, int) and 0 <= link <= SCORE_MAX):
+            raise ValueError(f"link threshold must be 1 to {SCORE_MAX}, or 0")
+        if link and turn:
+            raise ValueError("steer by the value or by the link, not both")
         for other, _ in self.rules.get(cell, {}):
             if (len(other) == 2) != pair and set(other) & set(port):
                 raise ValueError(f"cell {cell}: a side cannot be both one-input and paired")
         self.rules.setdefault(cell, {})[(port, history)] = Rule(
-            op, k, out, store, mark, bool(swap), bool(turn))
+            op, k, out, store, mark, bool(swap), bool(turn), link)
+        self.scores.pop((cell, (port, history)), None)  # a new rule starts fresh
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -190,7 +219,7 @@ class Grid:
         table = self.rules.get(cell, {})
         held = self.held.get(cell, 0)
         result, note, first, first_port, rule = None, "", None, "", None
-        sent = ()
+        sent, score = (), None
         partners = {p for key, _ in table if len(key) == 2 and port in key
                     for p in key if p != port}
         if partners:
@@ -202,7 +231,8 @@ class Grid:
                 _, first = queues[first_port].popleft()
                 if not queues[first_port]:
                     del queues[first_port]
-                rule = table.get((first_port + port, ANY))
+                key = (first_port + port, ANY)
+                rule = table.get(key)
                 note = "joins" if rule else "unmatched"
             elif len(queues.get(port, ())) < self.depth:
                 note = "waits"
@@ -214,7 +244,8 @@ class Grid:
             if not queues:
                 del self.waiting[cell]
         else:
-            rule = table.get((port, history)) or table.get((port, ANY))
+            key = (port, history) if (port, history) in table else (port, ANY)
+            rule = table.get(key)
         if rule:
             if note == "joins":
                 a, b = (value, first) if rule.swap else (first, value)
@@ -224,7 +255,13 @@ class Grid:
             if result is not None:
                 result &= 0xFF
                 inputs = (first_port, port) if note == "joins" else (port,)
-                sent = outputs(rule, inputs, result)
+                now = 0
+                if rule.link:
+                    before = self.scores.get((cell, key), 0)
+                    now = max(SCORE_MIN, min(SCORE_MAX, before + sign(result)))
+                    self.scores[(cell, key)] = now
+                    score = (before, now)
+                sent = outputs(rule, inputs, result, now)
                 for out in sent:
                     marked = port if rule.mark == "own" else packet_history
                     self._send(cell, marked, out, result)
@@ -233,7 +270,8 @@ class Grid:
                 self.held[cell] = new & 0xFF
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
-                  held, self.held.get(cell, 0), note, first, first_port, sent))
+                  held, self.held.get(cell, 0), note, first, first_port, sent,
+                  score))
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

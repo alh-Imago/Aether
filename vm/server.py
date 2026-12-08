@@ -42,6 +42,8 @@ def act(session, path, body):
             return "still busy after 1000 ticks: the rules probably loop"
     elif path == "/reset":
         session.reset()
+    elif path == "/forget":
+        session.forget()
     elif path == "/clear":
         session.clear_rules()
     elif path == "/resize":

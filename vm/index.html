@@ -47,6 +47,7 @@
   .box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
   .box h2 { font-size:14px; margin:0 0 8px; }
   .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:7px; }
+  [hidden] { display:none !important; }
   .row > span:first-child { width:64px; color:var(--dim); }
   .rule { display:flex; gap:6px; align-items:center; border-top:1px solid var(--line); padding:4px 0; }
   .rule span { flex:1; cursor:pointer; }
@@ -72,7 +73,8 @@
     <option value="800">slow</option><option value="350" selected>medium</option>
     <option value="90">fast</option></select>
   <button id="run">Run to end</button>
-  <button id="reset" title="clear traffic and held bytes, keep rules">Reset</button>
+  <button id="reset" title="clear traffic and held bytes; keep rules and link scores">Reset</button>
+  <button id="forget" title="set every link score back to 0">Forget links</button>
   <label title="show 128 to 255 as negative numbers"><input type="checkbox" id="signed">signed</label>
   <span id="tick"></span>
   <span style="flex:1"></span>
@@ -108,8 +110,12 @@
         <label><input type="checkbox" value="S" class="to">S</label>
         <label><input type="checkbox" value="W" class="to">W</label></div>
       <div class="row"><span>steer</span>
-        <label title="+ turns the outputs clockwise, − anticlockwise, 0 leaves them">
-          <input type="checkbox" id="turn" checked>turn by sign of result</label></div>
+        <select id="steer" title="+ turns the outputs clockwise, − anticlockwise">
+          <option value="none">fixed exit</option>
+          <option value="value" selected>by this result</option>
+          <option value="link">by the link's score</option></select>
+        <label id="atbox" title="the score needed before the outputs turn">turn at ±
+          <input type="number" id="at" min="1" max="7" value="3"></label></div>
       <div class="row"><span>then hold</span><select id="store">
           <option value="">leave as is</option><option value="in">the input</option>
           <option value="out">the result</option><option value="n">a number</option></select>
@@ -205,6 +211,10 @@ const isPair = port => port.length === 2;   // "NW" and "**"
 const OPPOSITE = {N:"S", E:"W", S:"N", W:"E"};
 // where a rule sends before any turning
 const baseOut = r => r.out === "opposite" ? [...r.port].map(p => OPPOSITE[p]) : r.out;
+// where a linked rule sends as things stand, after its score has turned it
+const nowOut = r => baseOut(r).map(p => PORTS[(PORTS.indexOf(p) + r.lean + 4) % 4]);
+const signedScore = n => (n > 0 ? "+" : "") + n;
+const steerChanged = () => $("atbox").hidden = $("steer").value !== "link";
 function outChanged() {
   document.querySelectorAll(".to").forEach(b => b.disabled = $("outmode").value === "opposite");
 }
@@ -222,6 +232,7 @@ function ruleText(r) {
   const to = baseOut(r);
   t += to.length ? " → " + to.join(" ") + (r.out === "opposite" ? " (opposite)" : "") : ", keep quiet";
   if (r.turn) t += ", turn by sign";
+  if (r.link) t += `, link score ${signedScore(r.score)} (turns at ±${r.link})`;
   if (r.store !== null) t += `, hold ${r.store === "in" ? "input" : r.store === "out" ? "result" : r.store}`;
   if (r.mark === "keep") t += ", keep history";
   return t;
@@ -243,10 +254,12 @@ function drawTable(rules) {
       if (mine.length) {
         const r = mine[0];
         td.textContent = SIGN[r.op] + (r.swap ? "⇄" : "") +
-          (baseOut(r).length ? " " + baseOut(r).map(p => ARROW[p]).join("") : "") +
-          (r.turn ? "↻" : "") +
+          (baseOut(r).length ? " " + nowOut(r).map(p => ARROW[p]).join("") : "") +
+          (r.turn ? "↻" : "") + (r.link ? " " + signedScore(r.score) : "") +
           (mine.length > 1 ? ` +${mine.length - 1}` : "");
         td.title = mine.map(ruleText).join("\n");
+        if (r.link && r.score) td.style.background =
+          `rgba(${r.score > 0 ? "111,220,140" : "255,107,107"},${Math.abs(r.score) / 16})`;
       } else td.textContent = "·";
       td.onclick = () => {
         if (mine.length) edit(mine[0]); else { $("port").value = port; portChanged(); }
@@ -300,7 +313,7 @@ function draw() {
     c.title = held_up.map(([, , side, q]) =>
       `queued from ${side}, oldest first: ${q.map(num).join(" ")}`).join("\n");
     c.appendChild(mid);
-    new Set(rules.flatMap(baseOut)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
+    new Set(rules.flatMap(nowOut)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
       const waiting = S.flight.filter(f => f.x === x && f.y === y && f.port === p);
       if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => num(f.value)).join(" ")));
@@ -338,7 +351,9 @@ function edit(r) {
   $("history").value = r.history; $("op").value = r.op; $("k").value = r.k;
   $("outmode").value = r.out === "opposite" ? "opposite" : "chosen"; outChanged();
   document.querySelectorAll(".to").forEach(b => b.checked = r.out !== "opposite" && r.out.includes(b.value));
-  $("turn").checked = r.turn;
+  $("steer").value = r.link ? "link" : r.turn ? "value" : "none";
+  if (r.link) $("at").value = r.link;
+  steerChanged();
   const number = typeof r.store === "number";
   $("store").value = number ? "n" : (r.store ?? ""); if (number) $("storen").value = r.store;
   $("mark").value = r.mark; $("swap").checked = r.swap;
@@ -351,7 +366,8 @@ function formRule() {
     k: k === "held" ? "held" : (/^\d+$/.test(k) ? Number(k) : k),
     out: $("outmode").value === "opposite" ? "opposite" :
       [...document.querySelectorAll(".to")].filter(b => b.checked).map(b => b.value),
-    turn: $("turn").checked,
+    turn: $("steer").value === "value",
+    link: $("steer").value === "link" ? $("at").value : 0,
     store: store === "" ? null : store === "n" ? $("storen").value.trim() : store,
     mark:$("mark").value, swap:$("swap").checked };
 }
@@ -375,6 +391,9 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
+$("steer").onchange = steerChanged;
+steerChanged();
+$("forget").onclick = () => { stop(); call("/forget", {}); };
 $("outmode").onchange = outChanged;
 outChanged();
 $("port").onchange = () => { portChanged(); if (S) draw(); };

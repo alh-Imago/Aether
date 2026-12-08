@@ -2,10 +2,10 @@
 
 
 def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own",
-          swap=False, turn=False):
+          swap=False, turn=False, link=0):
     return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
             "out": out if out == "opposite" else list(out), "store": store,
-            "mark": mark, "swap": swap, "turn": turn}
+            "mark": mark, "swap": swap, "turn": turn, "link": link}
 
 
 def _setup(rules, mode="path"):
@@ -91,6 +91,14 @@ TURN_BY_SIGN = _setup(_WIRES + [
     _rule(1, 1, "WN", "opposite", op="sub", swap=True, turn=True),
 ])
 
-EXAMPLES = {"turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
+# As "turn by sign", but cell 1,1 learns. Send several into N1 and the same
+# number into W1. The answer goes straight (S1, E1) until the link's score
+# reaches +3 or -3, then turns. Reset keeps what was learned; Forget links wipes it.
+LEARNING_LINK = _setup(_WIRES + [
+    _rule(1, 1, "NW", "opposite", op="sub", link=3),
+    _rule(1, 1, "WN", "opposite", op="sub", swap=True, link=3),
+])
+
+EXAMPLES = {"learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
              "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

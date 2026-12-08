@@ -1,6 +1,7 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
+from sim.grid import turning, SCORE_MIN, SCORE_MAX
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
@@ -28,27 +29,35 @@ class Session:
 
     def resize(self, width, height, mode, depth=None):
         """New size or mode, keeping the rules that still make sense."""
-        old = self.grid.rules
+        old, learned = self.grid.rules, self.grid.scores
         self.new(width, height, mode, depth)
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
                 try:
                     self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
-                                       r.store, r.mark, r.swap, r.turn)
+                                       r.store, r.mark, r.swap, r.turn, r.link)
+                    key = (cell, (port, history))
+                    if key in learned:
+                        self.grid.scores[key] = learned[key]
                 except ValueError:
                     dropped += 1
         return dropped
 
     def reset(self):
-        """Clear traffic, held bytes and windows. Rules stay."""
-        self.grid.reset()
+        """Clear traffic, held bytes and windows. Rules and links stay."""
+        self.grid.reset(keep_links=True)
         self.queues = {}   # edge name -> values still to go in
         self.outputs = {}  # edge name -> [[tick, value]]
         self.seen_outputs = 0
 
+    def forget(self):
+        """Set every learned score back to 0."""
+        self.grid.scores = {}
+
     def clear_rules(self):
         self.grid.rules = {}
+        self.forget()
         self.reset()
 
     # ---- rules --------------------------------------------------------------
@@ -77,11 +86,12 @@ class Session:
         k = k if k == "held" else _byte(k)
         if store not in (None, "in", "out"):
             store = _byte(store)
+        link = _number(rule.get("link", 0))
         ports = {"*": PORTS, "**": PAIRS}.get(rule["port"], (rule["port"],))
         self.grid._check_cell(tuple(cell))
         args = [(port, rule.get("history", ANY), rule.get("op", "pass"), k,
                  rule.get("out", ()), store, rule.get("mark", "own"),
-                 bool(rule.get("swap", False)), bool(rule.get("turn", False)))
+                 bool(rule.get("swap", False)), bool(rule.get("turn", False)), link)
                 for port in ports]
         scratch = Grid(1, 1, self.grid.mode)
         for a in args:
@@ -94,6 +104,7 @@ class Session:
             for key in [key for key in table
                         if (len(key[0]) == 2) != pair and sides & set(key[0])]:
                 del table[key]
+                self.grid.scores.pop((target, key), None)
                 removed += 1
             for a in args:
                 self.grid.set_rule(target, *a)
@@ -104,6 +115,7 @@ class Session:
         for target in self._targets(cell, scope):
             table = self.grid.rules.get(target, {})
             table.pop((port, history), None)
+            self.grid.scores.pop((target, (port, history)), None)
             if not table:
                 self.grid.rules.pop(target, None)
             self.grid.waiting.pop(target, None)
@@ -112,6 +124,9 @@ class Session:
         """Give every cell in the scope exactly this cell's rules."""
         table = dict(self.grid.rules.get(tuple(cell), {}))
         for target in self._targets(cell, scope):
+            if target != tuple(cell):   # copies learn for themselves
+                for key in [k for k in self.grid.scores if k[0] == target]:
+                    del self.grid.scores[key]
             if table:
                 self.grid.rules[target] = dict(table)
             else:
@@ -205,11 +220,19 @@ class Session:
         }
 
     def rule_list(self):
-        return [{"x": x, "y": y, "port": port, "history": history, "op": r.op,
-                 "k": r.k,
-                 "out": r.out if r.out == "opposite" else list(r.out), "store": r.store, "mark": r.mark, "swap": r.swap, "turn": r.turn}
-                for (x, y), table in sorted(self.grid.rules.items())
-                for (port, history), r in sorted(table.items())]
+        rules = []
+        for (x, y), table in sorted(self.grid.rules.items()):
+            for (port, history), r in sorted(table.items()):
+                score = self.grid.scores.get(((x, y), (port, history)), 0)
+                rules.append({
+                    "x": x, "y": y, "port": port, "history": history,
+                    "op": r.op, "k": r.k,
+                    "out": r.out if r.out == "opposite" else list(r.out),
+                    "store": r.store, "mark": r.mark, "swap": r.swap,
+                    "turn": r.turn, "link": r.link, "score": score,
+                    # which way a linked rule leans now: -1, 0 or 1
+                    "lean": turning(r, 0, score) if r.link else 0})
+        return rules
 
     # ---- files ------------------------------------------------------------------
     def save(self):
@@ -227,15 +250,24 @@ class Session:
             fresh.grid.set_rule(   # strict: a clash is an error
                 (r["x"], r["y"]), r["port"], r["history"], r["op"], r["k"],
                 r["out"], r["store"], r["mark"], r.get("swap", False),
-                r.get("turn", False))
+                r.get("turn", False), r.get("link", 0))
+            score = _number(r.get("score", 0))
+            if not SCORE_MIN <= score <= SCORE_MAX:
+                raise ValueError(f"score {score} is out of range")
+            if score:
+                fresh.grid.scores[((r["x"], r["y"]), (r["port"], r["history"]))] = score
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 
-def _byte(value):
+def _number(value):
     try:
-        value = int(value)
+        return int(value)
     except (TypeError, ValueError):
         raise ValueError(f"'{value}' is not a number") from None
+
+
+def _byte(value):
+    value = _number(value)
     if not 0 <= value <= 255:
         raise ValueError(f"{value} is not a byte (0 to 255)")
     return value
@@ -281,7 +313,12 @@ def _describe(e):
         text += ", blocked"
     elif e.sent:
         text += f" -> {e.result} to {' '.join(e.sent)}"
-        if e.rule.turn:
+        if e.score:
+            before, now = e.score
+            step = turning(e.rule, e.result, now)
+            way = {1: "turned clockwise", 0: "straight", -1: "turned anticlockwise"}[step]
+            text += f" (link score {before:+} -> {now:+}, {way})"
+        elif e.rule.turn:
             way = ("straight, zero" if e.result == 0 else
                    "turned clockwise, positive" if e.result < 128 else
                    "turned anticlockwise, negative")

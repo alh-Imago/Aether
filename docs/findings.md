@@ -264,3 +264,20 @@ One cell, 1000 pairs, two copies of each answer, all 2000 delivered:
 
 Ceiling is 3 clocks a pair: one to queue the first value, two to calculate and
 send. Offered more than that, the senders wait and nothing is lost.
+
+## 2026-12-08, weighted links (simulator only)
+
+Alan: two inputs that meet become linked by a weight, positive results raise it,
+negative lower it, and the weight bears on where the outcome goes. Starting
+rules, agreed as a first try: one score per table entry (so N-then-W and
+W-then-N learn separately), only the sign of the result moves it, range -8 to +7,
+turns at an adjustable threshold, no locking, no fading.
+
+- With threshold 3, results + + + - - leave: straight, straight, turned,
+  straight, straight. One odd value does not swing an established link until the
+  score drops under the threshold.
+- A score well past the threshold takes several opposite results to undo: at +4,
+  a negative result still leaves clockwise.
+- Reset keeps scores, "Forget links" clears them, saved setups include them.
+- Open: should meeting alone strengthen a link; lock at full strength; fade when
+  unused.

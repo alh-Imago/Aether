@@ -25,6 +25,8 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
+    if rule.link:
+        raise ValueError("the board cell has no weighted links yet")
     if rule.turn:
         raise ValueError("the match cell cannot turn outputs by sign")
     if rule.out == "opposite":
