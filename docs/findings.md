@@ -164,3 +164,15 @@ rule is not marked wait acts at once (Alan's definition).
   cell can route on who came first.
 - Open: a second arrival from the same side replaces the waiting value (data is
   lost). Not in the hardware cell yet.
+
+## 2026-12-08, queue for waiting arrivals (simulator only)
+
+Alan's pipelining idea. Wait arrivals now go into a per-cell queue (default 16,
+set per grid), separate from the held byte. A partner takes the oldest.
+
+- Only one side is ever queued, so one queue per cell is enough.
+- N: 10 20 30 then W: 1 2 3 with sub gives 9 18 27.
+- "First" is decided pair by pair: once the queue drains, whichever side gets in
+  next becomes the left-hand value, so the sign of a subtract can follow timing.
+- Full queue: the newest arrival is dropped and counted. Making the sender wait
+  needs backpressure, which the simulator does not model.

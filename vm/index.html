@@ -28,6 +28,7 @@
          justify-content:center; font-size:12px; color:var(--dim); pointer-events:none; }
   .mid b { color:var(--text); font-size:17px; }
   .mid .waits { color:var(--in); }
+  .mid .full { color:var(--bad); }
   .arrow { position:absolute; color:var(--accent); font-size:13px; }
   .arrow.N { top:1px; left:62%; } .arrow.S { bottom:1px; left:28%; }
   .arrow.E { right:3px; top:62%; } .arrow.W { left:3px; top:26%; }
@@ -71,6 +72,7 @@
   <label>size <input type="number" id="w" min="1" max="12"> x <input type="number" id="h" min="1" max="12"></label>
   <select id="mode"><option value="path">history from path</option>
     <option value="none">no history</option><option value="state">cell's last port</option></select>
+  <label title="how many values a waiting cell can queue">queue <input type="number" id="depth" min="1" max="64"></label>
   <button id="resize">Apply</button>
   <select id="example"><option value="">load example...</option></select>
   <button id="save">Save</button>
@@ -202,7 +204,9 @@ function draw() {
     if (sel[0] >= S.width || sel[1] >= S.height) sel = [0,0];
   }
   $("mode").value = S.mode;
-  $("tick").textContent = `tick ${S.tick}` + (S.busy ? " (busy)" : "");
+  if (document.activeElement !== $("depth")) $("depth").value = S.depth;
+  $("tick").textContent = `tick ${S.tick}` + (S.busy ? " (busy)" : "") +
+    (S.lost ? `, ${S.lost} lost to a full queue` : "");
   const held = {}; S.held.forEach(([x,y,v]) => held[x+","+y] = v);
   for (let y = 0; y < S.height; y++) for (let x = 0; x < S.width; x++) {
     const c = $(`c-${x}-${y}`); c.textContent = ""; c.className = "cell";
@@ -216,7 +220,14 @@ function draw() {
     mid.appendChild(el("b", "", num(held[x+","+y] ?? 0)));
     mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
     const w = S.waiting.find(w => w[0] === x && w[1] === y);
-    if (w) mid.appendChild(el("span", "waits", `waits: ${w[2]}`));
+    if (w) {
+      const [, , side, q] = w;
+      const line = el("span", "waits" + (q.length >= S.depth ? " full" : ""),
+        `${side}: ${q.slice(0, 3).map(num).join(" ")}${q.length > 3 ? " …" : ""}`);
+      mid.appendChild(line);
+      mid.appendChild(el("span", "waits" + (q.length >= S.depth ? " full" : ""), `queued ${q.length}/${S.depth}`));
+      c.title = `queued from ${side}, oldest first: ${q.map(num).join(" ")}`;
+    } else c.title = "";
     c.appendChild(mid);
     new Set(rules.flatMap(r => r.out)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
@@ -303,7 +314,7 @@ $("run").onclick = () => { stop(); call("/run", {}); };
 $("reset").onclick = () => { stop(); call("/reset", {}); };
 $("clear").onclick = () => { stop(); if (confirm("Remove every rule?")) call("/clear", {}); };
 $("resize").onclick = () => { stop(); call("/resize",
-  {width:$("w").value, height:$("h").value, mode:$("mode").value}); };
+  {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value}); };
 $("example").onchange = e => {
   stop(); if (e.target.value) call("/example", {name:e.target.value}); e.target.value = "";
 };

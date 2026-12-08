@@ -54,5 +54,16 @@ WAIT_FOR_BOTH = _setup([
     _rule(3, 1, "W", ["E"]),
 ])
 
-EXAMPLES = {"wait for both": WAIT_FOR_BOTH, "two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
+# A queue at cell 1,1. Send several numbers into N1 and run: they stack up. Then
+# send as many into W1: they pair off oldest first, N minus W.
+PIPELINE = _setup([
+    _rule(0, 1, "W", ["E"]),
+    _rule(1, 0, "N", ["S"]),
+    _rule(1, 1, "N", ["E"], op="sub", k="held", wait=True),
+    _rule(1, 1, "W", ["E"], op="sub", k="held", wait=True),
+    _rule(2, 1, "W", ["E"]),
+    _rule(3, 1, "W", ["E"]),
+])
+
+EXAMPLES = {"pipeline queue": PIPELINE, "wait for both": WAIT_FOR_BOTH, "two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

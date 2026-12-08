@@ -10,11 +10,12 @@ Longer reach: a rule either writes its own history onto the packet it sends
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
 
-Wait for partner (wait=True): the first arrival is held and nothing is sent.
-An arrival from a DIFFERENT port then runs its own rule, feeding the values in
-the order they came: first (held) op second (arriving). The cell is then empty
-again. A second arrival from the SAME port
-replaces the waiting value.
+Wait for partner (wait=True): an arrival with nothing to pair with joins the
+cell's queue (separate from the held byte) and nothing is sent. An arrival from
+a DIFFERENT port takes the OLDEST queued value and runs its own rule, feeding
+them in the order they came: first (queued) op second (arriving). So only one
+port's values are ever queued. The queue holds `depth` values; when it is full a
+further arrival from that port is dropped (there is no backpressure yet).
 
 Modes (set for the whole grid):
   none   rules see the arrival port only
@@ -25,6 +26,7 @@ Modes (set for the whole grid):
 Timing: one hop per tick. Arrivals at one cell on the same tick are handled
 one at a time in the order N, E, S, W. There is no backpressure yet.
 """
+from collections import deque
 from dataclasses import dataclass
 
 PORTS = ("N", "E", "S", "W")
@@ -67,14 +69,18 @@ class Event:
     result: object  # value sent on, or None if nothing was sent
     held_before: int = 0
     held_after: int = 0
-    note: str = ""  # for wait rules: "waits", "replaces" or "joins"
+    note: str = ""  # for wait rules: "waits", "full" (dropped) or "joins"
+    first: object = None  # the queued value used by a join
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path"):
+    def __init__(self, width=4, height=4, mode="path", depth=16):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
+        if depth < 1:
+            raise ValueError("queue depth must be at least 1")
         self.width, self.height, self.mode = width, height, mode
+        self.depth = depth  # queue length for wait rules
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.reset()
 
@@ -83,7 +89,8 @@ class Grid:
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
-        self.waiting = {}  # (x, y) -> port whose value is waiting in held
+        self.waiting = {}  # (x, y) -> (port, deque of values), only if not empty
+        self.lost = 0  # arrivals dropped because a queue was full
         self.pending = []  # (cell, port, packet_history, value)
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
@@ -144,19 +151,26 @@ class Grid:
         table = self.rules.get(cell, {})
         rule = table.get((port, history)) or table.get((port, ANY))
         held = self.held.get(cell, 0)
-        result, note = None, ""
+        result, note, first = None, "", None
         if rule and rule.wait:
-            first = self.waiting.get(cell)
-            if first is None or first == port:
-                note = "waits" if first is None else "replaces"
-                self.waiting[cell] = port
-                self.held[cell] = value
+            side, queue = self.waiting.get(cell, (port, None))
+            if queue is None or side == port:
+                queue = deque() if queue is None else queue
+                if len(queue) < self.depth:
+                    note = "waits"
+                    queue.append(value)
+                    self.waiting[cell] = (port, queue)
+                else:
+                    note = "full"
+                    self.lost += 1
             else:
                 note = "joins"
-                del self.waiting[cell]
-        if rule and note not in ("waits", "replaces"):
+                first = queue.popleft()
+                if not queue:
+                    del self.waiting[cell]
+        if rule and note not in ("waits", "full"):
             if note == "joins":
-                result = OPS[rule.op](held, value)  # first, then second
+                result = OPS[rule.op](first, value)
             else:
                 result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
@@ -169,7 +183,7 @@ class Grid:
                 self.held[cell] = new & 0xFF
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
-                  held, self.held.get(cell, 0), note))
+                  held, self.held.get(cell, 0), note, first))
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

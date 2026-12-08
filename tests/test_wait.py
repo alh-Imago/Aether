@@ -5,8 +5,8 @@ from vm.examples import EXAMPLES
 from vm.session import Session
 
 
-def join(op="add"):
-    g = Grid(1, 1)
+def join(op="add", depth=16):
+    g = Grid(1, 1, depth=depth)
     for port in "NW":
         g.set_rule((0, 0), port, op=op, out=("E",), wait=True)
     return g
@@ -19,6 +19,11 @@ def feed(g, *arrivals):
     return [v for *_, v in g.outputs]
 
 
+def queued(g):
+    side, values = g.waiting[(0, 0)]
+    return side, list(values)
+
+
 class WaitTests(unittest.TestCase):
     def test_either_order_gives_the_same_sum(self):
         self.assertEqual(feed(join(), ("N", 10), ("W", 5)), [15])
@@ -27,7 +32,8 @@ class WaitTests(unittest.TestCase):
     def test_first_arrival_sends_nothing(self):
         g = join()
         self.assertEqual(feed(g, ("W", 5)), [])
-        self.assertEqual((g.waiting[(0, 0)], g.held[(0, 0)]), ("W", 5))
+        self.assertEqual(queued(g), ("W", [5]))
+        self.assertEqual(g.held, {})   # the queue is not the held byte
 
     def test_values_go_in_arrival_order(self):
         self.assertEqual(feed(join("sub"), ("N", 10), ("W", 5)), [5])
@@ -38,10 +44,45 @@ class WaitTests(unittest.TestCase):
         g.set_rule((0, 0), "N", out=("E",), wait=True)
         g.set_rule((0, 0), "W", out=("E",))
         self.assertEqual(feed(g, ("N", 10), ("W", 5)), [5])
-        self.assertEqual(g.waiting, {(0, 0): "N"})
+        self.assertEqual(queued(g), ("N", [10]))
 
-    def test_same_side_twice_replaces(self):
-        self.assertEqual(feed(join(), ("N", 1), ("N", 2), ("W", 5)), [7])
+    def test_queue_pairs_oldest_first(self):
+        g = join("sub")
+        out = feed(g, ("N", 10), ("N", 20), ("N", 30), ("W", 1), ("W", 2), ("W", 3))
+        self.assertEqual(out, [9, 18, 27])
+        self.assertEqual(g.waiting, {})
+
+    def test_queue_changes_side_once_drained(self):
+        g = join("sub")
+        self.assertEqual(feed(g, ("N", 10), ("W", 1), ("W", 2), ("N", 9)), [9, 249])
+
+    def test_full_queue_drops_the_newest(self):
+        g = join(depth=2)
+        self.assertEqual(feed(g, ("N", 1), ("N", 2), ("N", 3)), [])
+        self.assertEqual((queued(g), g.lost), (("N", [1, 2]), 1))
+        self.assertEqual(feed(g, ("W", 10), ("W", 10), ("W", 10)), [11, 12])
+        self.assertEqual(queued(g), ("W", [10]))
+        g.reset()
+        self.assertEqual((g.waiting, g.lost), ({}, 0))
+
+    def test_pipeline_example_and_depth_is_saved(self):
+        s = Session()
+        s.load(EXAMPLES["pipeline queue"])
+        s.queue("N1", [10, 20, 30])
+        s.run()
+        self.assertEqual(s.state()["waiting"], [[1, 1, "N", [10, 20, 30]]])
+        s.queue("W1", [1, 2, 3])
+        s.run()
+        self.assertEqual([v for _, v in s.outputs["E1"]], [9, 18, 27])
+        s.resize(4, 4, "path", 4)
+        t = Session()
+        t.load(s.save())
+        self.assertEqual(t.grid.depth, 4)
+        t.resize(3, 3, "path")
+        self.assertEqual(t.grid.depth, 4)
+        for bad in (0, 65):
+            with self.assertRaises(ValueError):
+                t.resize(3, 3, "path", bad)
 
     def test_empty_again_after_firing(self):
         g = join()

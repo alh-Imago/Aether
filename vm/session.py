@@ -3,26 +3,32 @@ from host.aether_host import cell_config, rule_word
 from sim import Grid, PORTS, ANY, START, MODES
 
 MAX_SIDE = 12
+MAX_DEPTH = 64
 LOG_KEPT = 200
 OUT_KEPT = 50
 
 
 class Session:
-    def __init__(self, width=4, height=4, mode="path"):
-        self.new(width, height, mode)
+    def __init__(self, width=4, height=4, mode="path", depth=16):
+        self.new(width, height, mode, depth)
 
     # ---- setup ------------------------------------------------------------
-    def new(self, width, height, mode):
+    def new(self, width, height, mode, depth=None):
         width, height = int(width), int(height)
         if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
             raise ValueError(f"sides must be 1 to {MAX_SIDE}")
-        self.grid = Grid(width, height, mode)
+        if depth is None:
+            depth = self.grid.depth
+        depth = int(depth)
+        if not 1 <= depth <= MAX_DEPTH:
+            raise ValueError(f"queue depth must be 1 to {MAX_DEPTH}")
+        self.grid = Grid(width, height, mode, depth)
         self.reset()
 
-    def resize(self, width, height, mode):
+    def resize(self, width, height, mode, depth=None):
         """New size or mode, keeping the rules that still make sense."""
         old = self.grid.rules
-        self.new(width, height, mode)
+        self.new(width, height, mode, depth)
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
@@ -159,12 +165,13 @@ class Session:
             "tick": g.tick, "busy": self.busy(),
             "rules": self.rule_list(),
             "held": [[x, y, v] for (x, y), v in g.held.items()],
-            "waiting": [[x, y, p] for (x, y), p in g.waiting.items()],
+            "waiting": [[x, y, p, list(q)] for (x, y), (p, q) in g.waiting.items()],
+            "depth": g.depth, "lost": g.lost,
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
                        for c, p, h, v in g.pending],
             "fired": [{"x": e.cell[0], "y": e.cell[1], "port": e.port,
                        "value": e.value, "result": e.result,
-                       "matched": e.rule is not None}
+                       "matched": e.rule is not None and e.note != "full"}
                       for e in g.events if e.tick == g.tick - 1],
             "queues": self.queues,
             "outputs": self.outputs,
@@ -182,10 +189,11 @@ class Session:
     def save(self):
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
-                "rules": self.rule_list()}
+                "depth": g.depth, "rules": self.rule_list()}
 
     def load(self, data):
-        fresh = Session(data["width"], data["height"], data["mode"])
+        fresh = Session(data["width"], data["height"], data["mode"],
+                        data.get("depth", 16))
         for r in data["rules"]:
             fresh.set_rule((r["x"], r["y"]), "cell", r)
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
@@ -206,16 +214,17 @@ def _describe(e):
     text = f"tick {e.tick}: cell {e.cell[0]},{e.cell[1]} got {e.value} on {e.port}{history}"
     if e.rule is None:
         return text + ", no rule, dropped"
-    if e.note in ("waits", "replaces"):
-        old = f", replacing {e.held_before}" if e.note == "replaces" else ""
-        return text + f", waits for a partner{old}"
+    if e.note == "waits":
+        return text + ", queued, waits for a partner"
+    if e.note == "full":
+        return text + ", QUEUE FULL, dropped"
     k = e.held_before if e.rule.k == "held" else e.rule.k
     if e.note == "joins":
-        text += f", partner found: first {e.held_before}, second {e.value}, {e.rule.op}"
+        text += f", partner found: first {e.first}, second {e.value}, {e.rule.op}"
     else:
         text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
     borrowed = (e.rule.op == "sub" and e.result is not None
-                and (e.held_before < e.value if e.note == "joins" else e.value < k))
+                and (e.first < e.value if e.note == "joins" else e.value < k))
     if borrowed:
         text += f" (negative: {e.result - 256})"
     if e.result is None:

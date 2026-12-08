@@ -42,7 +42,8 @@ def act(session, path, body):
     elif path == "/clear":
         session.clear_rules()
     elif path == "/resize":
-        dropped = session.resize(body["width"], body["height"], body["mode"])
+        dropped = session.resize(body["width"], body["height"], body["mode"],
+                                 body.get("depth"))
         if dropped:
             return f"{dropped} rule(s) did not fit the new setup and were dropped"
     elif path == "/load":
