@@ -18,6 +18,7 @@ simulator.
 | `examples/` | small runnable demonstrations |
 | `fpga/` | Verilog cell, board design and Tang builds |
 | `host/` | PC side: loads jobs and compares with the simulator |
+| `vm/` | visual front end |
 | `docs/` | notes and findings |
 
 From the repo root (Python 3, nothing to install):
@@ -30,6 +31,15 @@ From the repo root (Python 3, nothing to install):
 
 The Verilog tests need `iverilog`; the cost build needs `yosys` and
 `nextpnr-himbaechel-gowin` (or the `yowasp-` versions).
+
+## Visual front end (no board needed)
+
+    python3 -m vm.server
+
+Opens a page in the browser: the grid, an input and output window at every edge,
+rule setting for a cell, row, column or the whole grid, step and play, save and
+open. It runs the Python simulator, one hop per tick; it does not model the
+board's clock timing. Local machine only. Ctrl-C stops it.
 
 ## Run it on a Tang Nano 20K
 

@@ -6,6 +6,8 @@ Next
       comfortable, 9 x 9 stretch).
 - [x] Traffic test built and run in simulation (2026-12-08).
 - [ ] Run the traffic test on the board.
+- [x] Visual front end (`vm/`, 2026-12-08).
+- [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
       the outcome, and tuning by changing rules.
 - [ ] Fair turn-taking between ports, instead of fixed N-first priority?

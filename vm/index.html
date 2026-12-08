@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aether</title>
+<style>
+  :root { --bg:#14171c; --panel:#1d222a; --cell:#262d38; --line:#39424f; --text:#e6e9ee;
+          --dim:#8d97a5; --accent:#4fb3ff; --in:#ffb454; --out:#6fdc8c; --bad:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px system-ui,sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 14px;
+           background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0 12px 0 0; }
+  button, select, input { font:inherit; color:var(--text); background:var(--cell);
+           border:1px solid var(--line); border-radius:5px; padding:4px 8px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  button.go { background:#1f4d73; border-color:var(--accent); }
+  input[type=number] { width:60px; }
+  main { display:flex; gap:14px; padding:14px; align-items:flex-start; }
+  #scroll { overflow:auto; flex:1; }
+  #board { display:grid; gap:6px; width:max-content; }
+  .cell { width:112px; height:112px; background:var(--cell); border:2px solid var(--line);
+          border-radius:8px; position:relative; cursor:pointer; }
+  .cell.has { border-color:#5d6b80; }
+  .cell.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+  .cell.fired { background:#23483a; } .cell.dropped { background:#4a2a2e; }
+  .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; font-size:12px; color:var(--dim); pointer-events:none; }
+  .mid b { color:var(--text); font-size:17px; }
+  .arrow { position:absolute; color:var(--accent); font-size:13px; }
+  .arrow.N { top:1px; left:62%; } .arrow.S { bottom:1px; left:28%; }
+  .arrow.E { right:3px; top:62%; } .arrow.W { left:3px; top:26%; }
+  .pkt { position:absolute; background:var(--in); color:#201400; border-radius:10px;
+         padding:0 6px; font-size:12px; font-weight:600; }
+  .pkt.N { top:5px; left:22px; } .pkt.S { bottom:5px; right:22px; }
+  .pkt.E { right:5px; top:24px; } .pkt.W { left:5px; bottom:24px; }
+  .edge { background:var(--panel); border:1px solid var(--line); border-radius:6px;
+          padding:4px; width:112px; min-height:76px; font-size:12px; }
+  .edge.side { width:128px; height:112px; }
+  .edge label { color:var(--dim); display:block; }
+  .edge input { width:100%; padding:2px 4px; font-size:12px; border-color:#6a5330; }
+  .edge .queue { color:var(--in); height:15px; overflow:hidden; white-space:nowrap; }
+  .edge .out { color:var(--out); min-height:17px; max-height:34px; overflow:auto; word-break:break-word; }
+  aside { width:360px; flex:none; display:flex; flex-direction:column; gap:12px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .box h2 { font-size:14px; margin:0 0 8px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:7px; }
+  .row > span:first-child { width:64px; color:var(--dim); }
+  .rule { display:flex; gap:6px; align-items:center; border-top:1px solid var(--line); padding:4px 0; }
+  .rule span { flex:1; cursor:pointer; }
+  #log { height:190px; overflow:auto; font:12px ui-monospace,monospace; white-space:pre-wrap; }
+  #msg { color:var(--bad); min-height:18px; }
+  .hint { color:var(--dim); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Aether</h1>
+  <button class="go" id="send">Send inputs</button>
+  <button id="step">Step</button>
+  <button id="play">Play</button>
+  <select id="speed" title="play speed">
+    <option value="800">slow</option><option value="350" selected>medium</option>
+    <option value="90">fast</option></select>
+  <button id="run">Run to end</button>
+  <button id="reset" title="clear traffic and held bytes, keep rules">Reset</button>
+  <span id="tick"></span>
+  <span style="flex:1"></span>
+  <label>size <input type="number" id="w" min="1" max="12"> x <input type="number" id="h" min="1" max="12"></label>
+  <select id="mode"><option value="path">history from path</option>
+    <option value="none">no history</option><option value="state">cell's last port</option></select>
+  <button id="resize">Apply</button>
+  <select id="example"><option value="">load example...</option></select>
+  <button id="save">Save</button>
+  <button id="open">Open</button><input type="file" id="file" accept=".json" hidden>
+  <button id="clear">Clear rules</button>
+</header>
+<main>
+  <div id="scroll"><div id="board"></div></div>
+  <aside>
+    <div id="msg"></div>
+    <div class="box">
+      <h2 id="title">Rule</h2>
+      <div class="row"><span>when on</span><select id="port"></select>
+        <span>history</span><select id="history"></select></div>
+      <div class="row"><span>do</span><select id="op"></select>
+        <input id="k" value="0" size="5" title="a number 0-255, or the word held"></div>
+      <div class="row"><span>send to</span>
+        <label><input type="checkbox" value="N" class="to">N</label>
+        <label><input type="checkbox" value="E" class="to">E</label>
+        <label><input type="checkbox" value="S" class="to">S</label>
+        <label><input type="checkbox" value="W" class="to">W</label></div>
+      <div class="row"><span>then hold</span><select id="store">
+          <option value="">leave as is</option><option value="in">the input</option>
+          <option value="out">the result</option><option value="n">a number</option></select>
+        <input id="storen" value="0" size="4"></div>
+      <div class="row"><span>history out</span><select id="mark">
+          <option value="own">write my port</option><option value="keep">keep what arrived</option></select></div>
+      <div class="row"><span>set on</span>
+        <button class="go" data-set="cell">this cell</button><button data-set="row">row</button>
+        <button data-set="column">column</button><button data-set="all">all</button></div>
+      <div class="row"><span>copy cell</span>
+        <button data-copy="row">to row</button><button data-copy="column">to column</button>
+        <button data-copy="all">to all</button></div>
+      <div id="rules"></div>
+    </div>
+    <div class="box"><h2>Board check (4 x 4 Tang)</h2><div id="boardcheck" class="hint"></div></div>
+    <div class="box"><h2>What happened</h2><div id="log"></div></div>
+    <div class="hint">Type numbers (0-255, spaces between) in the orange boxes round the edge, press
+      Send inputs, then Step or Play. One value per box goes in each tick. Green numbers are what
+      came out on that side. One hop per tick: this is not the board's clock timing.</div>
+  </aside>
+</main>
+<script>
+const PORTS = ["N","E","S","W"];
+const ARROW = {N:"▲", E:"▶", S:"▼", W:"◀"};
+const $ = id => document.getElementById(id);
+let S = null, sel = [0,0], timer = null, shape = "";
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const options = (select, list) => list.forEach(([v,t]) => {
+  const o = el("option", "", t); o.value = v; select.appendChild(o);
+});
+options($("port"), PORTS.map(p => [p,p]));
+options($("history"), [["*","any"], ...PORTS.map(p => [p,p]), ["-","none"]]);
+options($("op"), ["pass","add","sub","and","or","xor","ge"].map(o => [o, o === "ge" ? "pass if >=" : o]));
+
+async function call(path, body) {
+  try {
+    const r = await fetch(path, body === undefined ? {} :
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    const data = await r.json();
+    if (!r.ok) { $("msg").textContent = data.error; stop(); return false; }
+    $("msg").textContent = data.note || "";
+    if (data.examples && $("example").options.length === 1)
+      options($("example"), data.examples.map(n => [n,n]));
+    S = data.state; draw();
+    return true;
+  } catch (e) {
+    $("msg").textContent = "cannot reach the server: is it still running?"; stop(); return false;
+  }
+}
+
+function build() {
+  const b = $("board"); b.textContent = "";
+  b.style.gridTemplateColumns = `128px repeat(${S.width}, 112px) 128px`;
+  const place = (node, col, row) => { node.style.gridColumn = col; node.style.gridRow = row; b.appendChild(node); };
+  const edge = (name, side) => {
+    const d = el("div", "edge" + (side ? " side" : ""));
+    d.appendChild(el("label", "", name));
+    const i = el("input"); i.id = "in-" + name; i.placeholder = "in";
+    i.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+    d.appendChild(i);
+    const q = el("div", "queue"); q.id = "q-" + name; d.appendChild(q);
+    const o = el("div", "out"); o.id = "out-" + name; d.appendChild(o);
+    return d;
+  };
+  for (let x = 0; x < S.width; x++) {
+    place(edge("N"+x), x+2, 1);
+    place(edge("S"+x), x+2, S.height+2);
+  }
+  for (let y = 0; y < S.height; y++) {
+    place(edge("W"+y, true), 1, y+2);
+    place(edge("E"+y, true), S.width+2, y+2);
+    for (let x = 0; x < S.width; x++) {
+      const c = el("div", "cell"); c.id = `c-${x}-${y}`;
+      c.addEventListener("click", () => { sel = [x,y]; draw(); });
+      place(c, x+2, y+2);
+    }
+  }
+}
+
+function ruleText(r) {
+  const k = r.op === "pass" ? "" : " " + r.k;
+  let t = `on ${r.port}` + (r.history === "*" ? "" : ` (history ${r.history})`) +
+          `: ${r.op === "ge" ? "pass if >=" : r.op}${k}`;
+  t += r.out.length ? " → " + r.out.join(" ") : ", keep quiet";
+  if (r.store !== null) t += `, hold ${r.store === "in" ? "input" : r.store === "out" ? "result" : r.store}`;
+  if (r.mark === "keep") t += ", keep history";
+  return t;
+}
+
+function draw() {
+  const now = S.width + "x" + S.height;
+  if (now !== shape) {
+    shape = now; build();
+    $("w").value = S.width; $("h").value = S.height;
+    if (sel[0] >= S.width || sel[1] >= S.height) sel = [0,0];
+  }
+  $("mode").value = S.mode;
+  $("tick").textContent = `tick ${S.tick}` + (S.busy ? " (busy)" : "");
+  const held = {}; S.held.forEach(([x,y,v]) => held[x+","+y] = v);
+  for (let y = 0; y < S.height; y++) for (let x = 0; x < S.width; x++) {
+    const c = $(`c-${x}-${y}`); c.textContent = ""; c.className = "cell";
+    const rules = S.rules.filter(r => r.x === x && r.y === y);
+    const fired = S.fired.filter(f => f.x === x && f.y === y);
+    if (rules.length) c.classList.add("has");
+    if (fired.length) c.classList.add(fired.some(f => f.matched) ? "fired" : "dropped");
+    if (sel[0] === x && sel[1] === y) c.classList.add("sel");
+    const mid = el("div", "mid");
+    mid.appendChild(el("span", "", `${x},${y}`));
+    mid.appendChild(el("b", "", held[x+","+y] ?? 0));
+    mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
+    c.appendChild(mid);
+    new Set(rules.flatMap(r => r.out)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
+    PORTS.forEach(p => {
+      const waiting = S.flight.filter(f => f.x === x && f.y === y && f.port === p);
+      if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => f.value).join(" ")));
+    });
+  }
+  ["N","S","W","E"].forEach(side => {
+    const n = "NS".includes(side) ? S.width : S.height;
+    for (let i = 0; i < n; i++) {
+      const name = side + i;
+      $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].join(" ") : "";
+      const out = $("out-"+name);
+      out.textContent = (S.outputs[name] || []).map(o => o[1]).join(" ");
+      out.title = (S.outputs[name] || []).map(o => `tick ${o[0]}: ${o[1]}`).join("\n");
+      out.scrollTop = out.scrollHeight;
+    }
+  });
+  $("title").textContent = `Rules for cell ${sel[0]},${sel[1]}`;
+  const list = $("rules"); list.textContent = "";
+  S.rules.filter(r => r.x === sel[0] && r.y === sel[1]).forEach(r => {
+    const row = el("div", "rule");
+    const text = el("span", "", ruleText(r)); text.title = "click to edit";
+    text.addEventListener("click", () => edit(r));
+    const del = el("button", "", "✕"); del.title = "delete";
+    del.addEventListener("click", () => call("/delete",
+      {cell:sel, scope:"cell", port:r.port, history:r.history}));
+    row.append(text, del); list.appendChild(row);
+  });
+  $("boardcheck").textContent = S.board.length ? S.board.join("; ") : "these rules fit the board";
+  $("log").textContent = S.log.join("\n"); $("log").scrollTop = $("log").scrollHeight;
+}
+
+function edit(r) {
+  $("port").value = r.port; $("history").value = r.history; $("op").value = r.op; $("k").value = r.k;
+  document.querySelectorAll(".to").forEach(b => b.checked = r.out.includes(b.value));
+  const number = typeof r.store === "number";
+  $("store").value = number ? "n" : (r.store ?? ""); if (number) $("storen").value = r.store;
+  $("mark").value = r.mark;
+}
+
+function formRule() {
+  const k = $("k").value.trim().toLowerCase();
+  const store = $("store").value;
+  return { port:$("port").value, history:$("history").value, op:$("op").value,
+    k: k === "held" ? "held" : (/^\d+$/.test(k) ? Number(k) : k),
+    out: [...document.querySelectorAll(".to")].filter(b => b.checked).map(b => b.value),
+    store: store === "" ? null : store === "n" ? $("storen").value.trim() : store,
+    mark:$("mark").value };
+}
+
+async function send() {
+  const inputs = {};
+  document.querySelectorAll(".edge input").forEach(i => {
+    const values = i.value.split(/[\s,]+/).filter(v => v !== "");
+    if (values.length) inputs[i.id.slice(3)] = values;
+  });
+  if (!Object.keys(inputs).length) { $("msg").textContent = "type a number in an edge box first"; return; }
+  await call("/send", {inputs});
+}
+
+function stop() { clearTimeout(timer); timer = null; $("play").textContent = "Play"; }
+async function tickOnce() {
+  if (!(await call("/step", {}))) return;
+  if (timer === null) return;
+  if (S.busy) timer = setTimeout(tickOnce, Number($("speed").value)); else stop();
+}
+
+$("send").onclick = send;
+$("step").onclick = () => { stop(); call("/step", {}); };
+$("play").onclick = () => {
+  if (timer !== null) return stop();
+  $("play").textContent = "Pause"; timer = setTimeout(tickOnce, 0);
+};
+$("run").onclick = () => { stop(); call("/run", {}); };
+$("reset").onclick = () => { stop(); call("/reset", {}); };
+$("clear").onclick = () => { stop(); if (confirm("Remove every rule?")) call("/clear", {}); };
+$("resize").onclick = () => { stop(); call("/resize",
+  {width:$("w").value, height:$("h").value, mode:$("mode").value}); };
+$("example").onchange = e => {
+  stop(); if (e.target.value) call("/example", {name:e.target.value}); e.target.value = "";
+};
+document.querySelectorAll("[data-set]").forEach(b => b.onclick = () =>
+  call("/rule", {cell:sel, scope:b.dataset.set, rule:formRule()}));
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () =>
+  call("/copy", {cell:sel, scope:b.dataset.copy}));
+$("save").onclick = async () => {
+  const setup = await (await fetch("/save")).json();
+  const a = el("a"); a.download = "aether_setup.json";
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(setup, null, 1)], {type:"application/json"}));
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$("open").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stop();
+  try { await call("/load", {setup: JSON.parse(await f.text())}); }
+  catch (err) { $("msg").textContent = "that is not a setup file"; }
+  e.target.value = "";
+};
+call("/state");
+</script>
+</body>
+</html>

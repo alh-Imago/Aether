@@ -1,0 +1,221 @@
+"""State behind the visual front end. All behaviour comes from sim.Grid."""
+from host.aether_host import cell_config, rule_word
+from sim import Grid, PORTS, ANY, START, MODES
+
+MAX_SIDE = 12
+LOG_KEPT = 200
+OUT_KEPT = 50
+
+
+class Session:
+    def __init__(self, width=4, height=4, mode="path"):
+        self.new(width, height, mode)
+
+    # ---- setup ------------------------------------------------------------
+    def new(self, width, height, mode):
+        width, height = int(width), int(height)
+        if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
+            raise ValueError(f"sides must be 1 to {MAX_SIDE}")
+        self.grid = Grid(width, height, mode)
+        self.reset()
+
+    def resize(self, width, height, mode):
+        """New size or mode, keeping the rules that still make sense."""
+        old = self.grid.rules
+        self.new(width, height, mode)
+        dropped = 0
+        for cell, table in old.items():
+            for (port, history), r in table.items():
+                try:
+                    self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
+                                       r.store, r.mark)
+                except ValueError:
+                    dropped += 1
+        return dropped
+
+    def reset(self):
+        """Clear traffic, held bytes and windows. Rules stay."""
+        self.grid.reset()
+        self.queues = {}   # edge name -> values still to go in
+        self.outputs = {}  # edge name -> [[tick, value]]
+        self.seen_outputs = 0
+
+    def clear_rules(self):
+        self.grid.rules = {}
+        self.reset()
+
+    # ---- rules --------------------------------------------------------------
+    def _targets(self, cell, scope):
+        x, y = cell
+        w, h = self.grid.width, self.grid.height
+        if scope == "cell":
+            return [(x, y)]
+        if scope == "row":
+            return [(i, y) for i in range(w)]
+        if scope == "column":
+            return [(x, j) for j in range(h)]
+        if scope == "all":
+            return [(i, j) for j in range(h) for i in range(w)]
+        raise ValueError("scope must be cell, row, column or all")
+
+    def set_rule(self, cell, scope, rule):
+        k = rule.get("k", 0)
+        store = rule.get("store")
+        k = k if k == "held" else _byte(k)
+        if store not in (None, "in", "out"):
+            store = _byte(store)
+        self.grid._check_cell(tuple(cell))
+        for target in self._targets(cell, scope):
+            self.grid.set_rule(
+                target, rule["port"], rule.get("history", ANY),
+                rule.get("op", "pass"), k, tuple(rule.get("out", ())),
+                store, rule.get("mark", "own"))
+
+    def delete_rule(self, cell, scope, port, history):
+        for target in self._targets(cell, scope):
+            table = self.grid.rules.get(target, {})
+            table.pop((port, history), None)
+            if not table:
+                self.grid.rules.pop(target, None)
+
+    def copy_cell(self, cell, scope):
+        """Give every cell in the scope exactly this cell's rules."""
+        table = dict(self.grid.rules.get(tuple(cell), {}))
+        for target in self._targets(cell, scope):
+            if table:
+                self.grid.rules[target] = dict(table)
+            else:
+                self.grid.rules.pop(target, None)
+
+    # ---- edges --------------------------------------------------------------
+    def edge_names(self):
+        w, h = self.grid.width, self.grid.height
+        return ([f"N{x}" for x in range(w)] + [f"E{y}" for y in range(h)]
+                + [f"S{x}" for x in range(w)] + [f"W{y}" for y in range(h)])
+
+    def edge_cell(self, name):
+        if name not in self.edge_names():
+            raise ValueError(f"no edge called {name}")
+        side, i = name[0], int(name[1:])
+        return {"N": (i, 0), "E": (self.grid.width - 1, i),
+                "S": (i, self.grid.height - 1), "W": (0, i)}[side], side
+
+    def queue(self, name, values):
+        """Add values to an edge's input; one goes in per tick."""
+        self.edge_cell(name)
+        values = [_byte(v) for v in values]
+        if values:
+            self.queues.setdefault(name, []).extend(values)
+
+    # ---- running --------------------------------------------------------------
+    def busy(self):
+        return bool(self.grid.pending or self.queues)
+
+    def step(self):
+        if not self.busy():
+            return
+        for name in self.edge_names():
+            if name in self.queues:
+                cell, port = self.edge_cell(name)
+                self.grid.inject(cell, port, self.queues[name].pop(0))
+                if not self.queues[name]:
+                    del self.queues[name]
+        self.grid.step()
+        for tick, (x, y), port, value in self.grid.outputs[self.seen_outputs:]:
+            index = x if port in "NS" else y
+            window = self.outputs.setdefault(f"{port}{index}", [])
+            window.append([tick, value])
+            del window[:-OUT_KEPT]
+        self.seen_outputs = len(self.grid.outputs)
+
+    def run(self, max_ticks=1000):
+        for _ in range(max_ticks):
+            if not self.busy():
+                return True
+            self.step()
+        return not self.busy()
+
+    # ---- views ------------------------------------------------------------------
+    def board_check(self):
+        """Why this setup would not go on the match-cell board, if it would not."""
+        problems = []
+        if self.grid.mode == "state":
+            problems.append("the board has no 'state' mode")
+        if self.grid.width > 4 or self.grid.height > 4:
+            problems.append("the board build is 4 x 4")
+        for cell, table in sorted(self.grid.rules.items()):
+            try:
+                cell_config(table)
+                for rule in table.values():
+                    rule_word(rule)
+            except ValueError as err:
+                problems.append(f"cell {cell[0]},{cell[1]}: {err}")
+        return problems
+
+    def state(self):
+        g = self.grid
+        return {
+            "width": g.width, "height": g.height, "mode": g.mode,
+            "tick": g.tick, "busy": self.busy(),
+            "rules": self.rule_list(),
+            "held": [[x, y, v] for (x, y), v in g.held.items()],
+            "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
+                       for c, p, h, v in g.pending],
+            "fired": [{"x": e.cell[0], "y": e.cell[1], "port": e.port,
+                       "value": e.value, "result": e.result,
+                       "matched": e.rule is not None}
+                      for e in g.events if e.tick == g.tick - 1],
+            "queues": self.queues,
+            "outputs": self.outputs,
+            "log": [_describe(e) for e in g.events[-LOG_KEPT:]],
+            "board": self.board_check(),
+        }
+
+    def rule_list(self):
+        return [{"x": x, "y": y, "port": port, "history": history, "op": r.op,
+                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark}
+                for (x, y), table in sorted(self.grid.rules.items())
+                for (port, history), r in sorted(table.items())]
+
+    # ---- files ------------------------------------------------------------------
+    def save(self):
+        g = self.grid
+        return {"width": g.width, "height": g.height, "mode": g.mode,
+                "rules": self.rule_list()}
+
+    def load(self, data):
+        fresh = Session(data["width"], data["height"], data["mode"])
+        for r in data["rules"]:
+            fresh.set_rule((r["x"], r["y"]), "cell", r)
+        self.__dict__.update(fresh.__dict__)   # only if every rule was good
+
+
+def _byte(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"'{value}' is not a number") from None
+    if not 0 <= value <= 255:
+        raise ValueError(f"{value} is not a byte (0 to 255)")
+    return value
+
+
+def _describe(e):
+    history = "" if e.history in (ANY, START) else f" history {e.history}"
+    text = f"tick {e.tick}: cell {e.cell[0]},{e.cell[1]} got {e.value} on {e.port}{history}"
+    if e.rule is None:
+        return text + ", no rule, dropped"
+    k = e.held_before if e.rule.k == "held" else e.rule.k
+    text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
+    if e.result is None:
+        text += ", blocked"
+    elif e.rule.out:
+        text += f" -> {e.result} to {' '.join(e.rule.out)}"
+    else:
+        text += f" = {e.result}, not sent"
+    if e.held_after != e.held_before:
+        text += f", held {e.held_before} -> {e.held_after}"
+    return text
+
+
+__all__ = ["Session", "PORTS", "MODES"]

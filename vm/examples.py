@@ -1,0 +1,43 @@
+"""Ready-made setups for the front end."""
+
+
+def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own"):
+    return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
+            "out": list(out), "store": store, "mark": mark}
+
+
+def _setup(rules, mode="path"):
+    return {"width": 4, "height": 4, "mode": mode, "rules": rules}
+
+
+# Two inputs into one cell: the north value is kept, the west value is added to
+# it and sent on. Put numbers into N1 first, then W1.
+TWO_INPUT = _setup([
+    _rule(0, 1, "W", ["E"]),
+    _rule(1, 0, "N", ["S"]),
+    _rule(1, 1, "N", store="in"),
+    _rule(1, 1, "W", ["E"], op="add", k="held"),
+    _rule(2, 1, "W", ["E"]),
+    _rule(3, 1, "W", ["E"]),
+])
+
+# Two streams share row 0 and are split by history. Feed N0 and W0.
+SHARED_ROAD = _setup([
+    _rule(0, 0, "N", ["E"]),
+    _rule(0, 0, "W", ["E"]),
+    _rule(1, 0, "W", ["E"], mark="keep"),
+    _rule(2, 0, "W", ["E"], mark="keep"),
+    _rule(3, 0, "W", ["E"], history="N"),
+    _rule(3, 0, "W", ["N"], history="W"),
+])
+
+# A running total along row 2. Feed W2 with several numbers.
+RUNNING_TOTAL = _setup([
+    _rule(0, 2, "W", ["E"], op="add", k="held", store="out"),
+    _rule(1, 2, "W", ["E"]),
+    _rule(2, 2, "W", ["E"]),
+    _rule(3, 2, "W", ["E"]),
+])
+
+EXAMPLES = {"two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
+            "running total": RUNNING_TOTAL}
