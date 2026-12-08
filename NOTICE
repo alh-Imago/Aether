@@ -1,0 +1,11 @@
+# Aether — Licensing Notice
+
+Copyright (c) 2026 Aether Project
+
+Aether is dual licensed. Both licences are permissive and ask that you
+keep the notices.
+
+- Software (simulators, tools, scripts, tests, documentation):
+  MIT License, see LICENSE
+- Hardware (Verilog RTL, testbenches, FPGA gateware, cell architecture):
+  CERN Open Hardware Licence v2 - Permissive, see LICENSE-HARDWARE
