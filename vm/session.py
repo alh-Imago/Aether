@@ -4,6 +4,7 @@ from sim import Grid, PORTS, ANY, START, MODES
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
+PAIRS = tuple(a + b for a in PORTS for b in PORTS if a != b)
 LOG_KEPT = 200
 OUT_KEPT = 50
 
@@ -34,7 +35,7 @@ class Session:
             for (port, history), r in table.items():
                 try:
                     self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
-                                       r.store, r.mark, r.wait)
+                                       r.store, r.mark, r.swap)
                 except ValueError:
                     dropped += 1
         return dropped
@@ -65,34 +66,38 @@ class Session:
         raise ValueError("scope must be cell, row, column or all")
 
     def set_rule(self, cell, scope, rule):
-        """Set a rule; port "*" means all four sides.
+        """Set a rule on a side or an ordered pair of sides.
 
-        A cell is one-input or two-input, so rules of the other kind are removed
-        from it first. Returns how many were removed.
+        port "*" means all four single sides, "**" all twelve pairs. A side is
+        one-input or paired, so rules that clash are removed first. Returns how
+        many were removed.
         """
         k = rule.get("k", 0)
         store = rule.get("store")
         k = k if k == "held" else _byte(k)
         if store not in (None, "in", "out"):
             store = _byte(store)
-        wait = bool(rule.get("wait", False))
-        ports = PORTS if rule["port"] == "*" else (rule["port"],)
+        ports = {"*": PORTS, "**": PAIRS}.get(rule["port"], (rule["port"],))
         self.grid._check_cell(tuple(cell))
         args = [(port, rule.get("history", ANY), rule.get("op", "pass"), k,
-                 tuple(rule.get("out", ())), store, rule.get("mark", "own"), wait)
+                 tuple(rule.get("out", ())), store, rule.get("mark", "own"),
+                 bool(rule.get("swap", False)))
                 for port in ports]
         scratch = Grid(1, 1, self.grid.mode)
         for a in args:
             scratch.set_rule((0, 0), *a)   # refuse a bad rule before removing any
+        pair = len(ports[0]) == 2
+        sides = set("".join(ports))
         removed = 0
         for target in self._targets(cell, scope):
             table = self.grid.rules.get(target, {})
-            for key in [key for key, r in table.items() if r.wait != wait]:
+            for key in [key for key in table
+                        if (len(key[0]) == 2) != pair and sides & set(key[0])]:
                 del table[key]
                 removed += 1
-                self.grid.waiting.pop(target, None)
             for a in args:
                 self.grid.set_rule(target, *a)
+            self.grid.waiting.pop(target, None)
         return removed
 
     def delete_rule(self, cell, scope, port, history):
@@ -101,6 +106,7 @@ class Session:
             table.pop((port, history), None)
             if not table:
                 self.grid.rules.pop(target, None)
+            self.grid.waiting.pop(target, None)
 
     def copy_cell(self, cell, scope):
         """Give every cell in the scope exactly this cell's rules."""
@@ -110,6 +116,7 @@ class Session:
                 self.grid.rules[target] = dict(table)
             else:
                 self.grid.rules.pop(target, None)
+            self.grid.waiting.pop(target, None)
 
     # ---- edges --------------------------------------------------------------
     def edge_names(self):
@@ -183,13 +190,15 @@ class Session:
             "tick": g.tick, "busy": self.busy(),
             "rules": self.rule_list(),
             "held": [[x, y, v] for (x, y), v in g.held.items()],
-            "waiting": [[x, y, p, list(q)] for (x, y), (p, q) in g.waiting.items()],
+            "waiting": [[x, y, side, [v for _, v in q]]
+                        for (x, y), queues in g.waiting.items()
+                        for side, q in queues.items()],
             "depth": g.depth, "lost": g.lost,
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
                        for c, p, h, v in g.pending],
             "fired": [{"x": e.cell[0], "y": e.cell[1], "port": e.port,
                        "value": e.value, "result": e.result,
-                       "matched": e.rule is not None and e.note != "full"}
+                       "matched": e.note == "waits" or e.rule is not None}
                       for e in g.events if e.tick == g.tick - 1],
             "queues": self.queues,
             "outputs": self.outputs,
@@ -199,7 +208,7 @@ class Session:
 
     def rule_list(self):
         return [{"x": x, "y": y, "port": port, "history": history, "op": r.op,
-                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark, "wait": r.wait}
+                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark, "swap": r.swap}
                 for (x, y), table in sorted(self.grid.rules.items())
                 for (port, history), r in sorted(table.items())]
 
@@ -213,9 +222,12 @@ class Session:
         fresh = Session(data["width"], data["height"], data["mode"],
                         data.get("depth", 16))
         for r in data["rules"]:
-            fresh.grid.set_rule(   # strict: a mixed cell is an error
+            if r.get("wait"):
+                raise ValueError("saved before pair rules: set the two-input "
+                                 "cells again")
+            fresh.grid.set_rule(   # strict: a clash is an error
                 (r["x"], r["y"]), r["port"], r["history"], r["op"], r["k"],
-                tuple(r["out"]), r["store"], r["mark"], r.get("wait", False))
+                tuple(r["out"]), r["store"], r["mark"], r.get("swap", False))
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 
@@ -232,20 +244,27 @@ def _byte(value):
 def _describe(e):
     history = "" if e.history in (ANY, START) else f" history {e.history}"
     text = f"tick {e.tick}: cell {e.cell[0]},{e.cell[1]} got {e.value} on {e.port}{history}"
-    if e.rule is None:
-        return text + ", no rule, dropped"
     if e.note == "waits":
         return text + ", queued, waits for a partner"
     if e.note == "full":
         return text + ", QUEUE FULL, dropped"
+    if e.note == "unmatched":
+        return text + (f", no rule for {e.first_port} then {e.port}, "
+                       f"both dropped ({e.first} and {e.value})")
+    if e.rule is None:
+        return text + ", no rule, dropped"
     k = e.held_before if e.rule.k == "held" else e.rule.k
     if e.note == "joins":
-        text += f", partner found: first {e.first}, second {e.value}, {e.rule.op}"
+        a, b = e.first, e.value
+        if e.rule.swap:
+            a, b = b, a
+        k, left = b, a
+        text += (f", {e.first_port} then {e.port} ({e.first} then {e.value}): "
+                 f"{a} {e.rule.op} {b}")
     else:
+        left = e.value
         text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
-    borrowed = (e.rule.op == "sub" and e.result is not None
-                and (e.first < e.value if e.note == "joins" else e.value < k))
-    if borrowed:
+    if e.rule.op == "sub" and e.result is not None and left < k:
         text += f" (negative: {e.result - 256})"
     if e.result is None:
         text += ", blocked"

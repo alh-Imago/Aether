@@ -183,3 +183,16 @@ Alan: if a cell's job takes two inputs it must always wait, or it runs against 0
 A cell is now one-input or two-input, never a mix, and a two-input rule set on
 "any side" makes every side wait. The older "held value" example is renamed: it
 is not a two-input cell and can run against 0.
+
+## 2026-12-08, where and when: 16 entries (simulator only)
+
+Alan: four sides give four singles and the pairs, and each pair can be reversed
+because the order of arrival is known. That is 4 + 12 = 16 entries per cell.
+
+- A rule is keyed by a side ("N") or an ordered pair ("NW": N then W).
+- A side is one-input or paired, not both. Different sides of one cell can differ.
+- swap computes "second op first", so WHERE can fix the sum (always N - W) and
+  WHEN can still pick a different operation or exit.
+- A pair order with no rule uses up both values: an "A then B" detector.
+- Each side now has its own queue; a partner takes the oldest waiting value.
+- Pair rules do not look at history yet.

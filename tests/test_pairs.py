@@ -7,8 +7,8 @@ from vm.session import Session
 
 def join(op="add", depth=16):
     g = Grid(1, 1, depth=depth)
-    for port in "NW":
-        g.set_rule((0, 0), port, op=op, out=("E",), wait=True)
+    for port in ("NW", "WN"):
+        g.set_rule((0, 0), port, op=op, out=("E",))
     return g
 
 
@@ -20,8 +20,8 @@ def feed(g, *arrivals):
 
 
 def queued(g):
-    side, values = g.waiting[(0, 0)]
-    return side, list(values)
+    (side, values), = g.waiting[(0, 0)].items()
+    return side, [v for _, v in values]
 
 
 class WaitTests(unittest.TestCase):
@@ -97,47 +97,83 @@ class WaitTests(unittest.TestCase):
 
     def test_saved_files_and_board_check(self):
         s = Session()
-        s.load(EXAMPLES["wait for both"])
-        self.assertTrue(any("wait" in p for p in s.board_check()))
+        s.load(EXAMPLES["where and when"])
+        self.assertTrue(any("pair" in p for p in s.board_check()))
         t = Session()
         t.load(s.save())
         self.assertEqual(t.save(), s.save())
         old = s.save()
-        for rule in old["rules"]:
-            del rule["wait"]   # files saved before the setting existed
-        t.load(old)
-        self.assertFalse(any(r["wait"] for r in t.rule_list()))
-
-    def test_a_cell_cannot_be_half_two_input(self):
-        g = Grid(1, 1)
-        g.set_rule((0, 0), "N", out=("E",), wait=True)
+        old["rules"][0]["wait"] = True   # a file from before pair rules
         with self.assertRaises(ValueError):
-            g.set_rule((0, 0), "W", out=("E",))
+            t.load(old)
 
-    def test_any_side_makes_the_whole_cell_wait(self):
-        for first, second in (("N", "S"), ("E", "W"), ("S", "E")):
-            s = Session(1, 1)
-            s.set_rule((0, 0), "cell", {"port": "*", "op": "add", "wait": True,
-                                        "out": ["E"]})
-            s.queue(f"{first}0", [10])
-            s.run()
-            self.assertEqual(s.outputs, {})   # never runs against 0
-            s.queue(f"{second}0", [5])
-            s.run()
-            self.assertEqual([v for _, v in s.outputs["E0"]], [15])
+    def test_four_singles_and_twelve_pairs(self):
+        s = Session(1, 1)
+        s.set_rule((0, 0), "cell", {"port": "*", "out": ["E"]})
+        self.assertEqual(len(s.rule_list()), 4)
+        self.assertEqual(s.set_rule((0, 0), "cell", {"port": "**", "op": "add"}), 4)
+        self.assertEqual(len(s.rule_list()), 12)
 
-    def test_changing_kind_replaces_the_other_rules(self):
+    def test_where_and_when_pick_the_rule(self):
+        for first, second, edge, answer in (("N1", "W1", "E1", 5), ("W1", "N1", "N1", 15)):
+            s = Session()
+            s.load(EXAMPLES["where and when"])
+            for name in (first, second):
+                s.queue(name, [10 if name == "N1" else 5])
+                s.run()
+            self.assertEqual({k: [v for _, v in o] for k, o in s.outputs.items()},
+                             {edge: [answer]})
+
+    def test_swap_lets_where_fix_the_sum(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "NW", op="sub", out=("E",))
+        g.set_rule((0, 0), "WN", op="sub", out=("E",), swap=True)
+        self.assertEqual(feed(g, ("N", 10), ("W", 3), ("W", 4), ("N", 20)), [7, 16])
+
+    def test_an_order_with_no_rule_uses_both_up(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "NW", op="add", out=("E",))
+        self.assertEqual(feed(g, ("W", 1), ("N", 2)), [])
+        self.assertEqual((g.waiting, g.events[-1].note), ({}, "unmatched"))
+        self.assertEqual(feed(g, ("N", 2), ("W", 1)), [3])   # a then b detector
+
+    def test_unpaired_side_acts_alone_in_the_same_cell(self):
+        g = join()
+        g.set_rule((0, 0), "S", out=("E",))
+        self.assertEqual(feed(g, ("N", 10), ("S", 7), ("W", 5)), [7, 15])
+
+    def test_a_side_cannot_be_both_alone_and_paired(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "NW", out=("E",))
+        for side in "NW":
+            with self.assertRaises(ValueError):
+                g.set_rule((0, 0), side, out=("E",))
+        for bad in ("NN", "NX"):
+            with self.assertRaises(ValueError):
+                g.set_rule((0, 0), bad)
+
+    def test_two_separate_pairs_in_one_cell(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "NE", op="add", out=("E",))
+        g.set_rule((0, 0), "SW", op="sub", out=("E",))
+        self.assertEqual(feed(g, ("N", 1), ("S", 9), ("E", 2), ("W", 4)), [3, 5])
+
+    def test_oldest_partner_is_taken_first(self):
+        g = Grid(1, 1)
+        for port in ("NW", "EW"):
+            g.set_rule((0, 0), port, op="add", out=("E",))
+        self.assertEqual(feed(g, ("E", 100), ("N", 1), ("W", 2), ("W", 2)), [102, 3])
+
+    def test_a_clashing_rule_replaces_only_what_it_clashes_with(self):
         s = Session()
-        plain = {"port": "N", "out": ["E"]}
-        both = {"port": "*", "op": "sub", "wait": True, "out": ["E"]}
-        s.set_rule((0, 0), "cell", plain)
-        self.assertEqual(s.set_rule((0, 0), "cell", both), 1)
-        self.assertEqual(len(s.rule_list()), 4)
+        s.set_rule((0, 0), "cell", {"port": "N", "out": ["E"]})
+        s.set_rule((0, 0), "cell", {"port": "S", "out": ["E"]})
+        self.assertEqual(s.set_rule((0, 0), "cell", {"port": "NW", "op": "sub"}), 1)
+        self.assertEqual({r["port"] for r in s.rule_list()}, {"S", "NW"})
         with self.assertRaises(ValueError):   # a bad rule removes nothing
-            s.set_rule((0, 0), "cell", dict(plain, op="nope"))
-        self.assertEqual(len(s.rule_list()), 4)
-        self.assertEqual(s.set_rule((0, 0), "cell", plain), 4)
-        self.assertEqual(len(s.rule_list()), 1)
+            s.set_rule((0, 0), "cell", {"port": "S", "op": "nope"})
+        self.assertEqual(s.set_rule((0, 0), "cell", {"port": "W"}), 1)
+        self.assertEqual({r["port"] for r in s.rule_list()}, {"S", "W"})
 
 
 if __name__ == "__main__":

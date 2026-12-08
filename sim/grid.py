@@ -10,15 +10,19 @@ Longer reach: a rule either writes its own history onto the packet it sends
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
 
-A cell is either one-input or two-input, never a mix: set_rule refuses it. A
-two-input cell never acts on a single value.
+Where and when: a rule is keyed by a side, or by an ORDERED PAIR of sides.
+  "N"   one input: a value from N is acted on at once
+  "NW"  two inputs: a value from N, then one from W
+Four sides give 4 singles and 12 ordered pairs, 16 entries. A side is either
+one-input or paired, never both: set_rule refuses it. A paired side never acts
+on a single value.
 
-Wait for partner (wait=True): an arrival with nothing to pair with joins the
-cell's queue (separate from the held byte) and nothing is sent. An arrival from
-a DIFFERENT port takes the OLDEST queued value and runs its own rule, feeding
-them in the order they came: first (queued) op second (arriving). So only one
-port's values are ever queued. The queue holds `depth` values; when it is full a
-further arrival from that port is dropped (there is no backpressure yet).
+A value on a paired side takes the OLDEST value queued from a partner side and
+runs the rule for that order: first op second (swap=True: second op first). If
+that order has no rule, both are used up and nothing is sent. With no partner
+queued it joins its own side's queue (separate from the held byte). Each queue
+holds `depth` values; when full, a further arrival is dropped (there is no
+backpressure yet). Pair rules do not look at history.
 
 Modes (set for the whole grid):
   none   rules see the arrival port only
@@ -58,7 +62,7 @@ class Rule:
     out: tuple = ()  # ports to send the result to
     store: object = None  # None, "in", "out" or a number
     mark: str = "own"  # history put on outgoing packets: "own" or "keep"
-    wait: bool = False  # needs a partner from another port before it runs
+    swap: bool = False  # pair rules: compute "second op first"
 
 
 @dataclass(frozen=True)
@@ -72,8 +76,9 @@ class Event:
     result: object  # value sent on, or None if nothing was sent
     held_before: int = 0
     held_after: int = 0
-    note: str = ""  # for wait rules: "waits", "full" (dropped) or "joins"
-    first: object = None  # the queued value used by a join
+    note: str = ""  # paired sides: "waits", "full", "joins" or "unmatched"
+    first: object = None  # the queued value used up by this arrival
+    first_port: str = ""  # and the side it came from
 
 
 class Grid:
@@ -83,7 +88,7 @@ class Grid:
         if depth < 1:
             raise ValueError("queue depth must be at least 1")
         self.width, self.height, self.mode = width, height, mode
-        self.depth = depth  # queue length for wait rules
+        self.depth = depth  # queue length on paired sides
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.reset()
 
@@ -92,19 +97,27 @@ class Grid:
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
-        self.waiting = {}  # (x, y) -> (port, deque of values), only if not empty
+        self.waiting = {}  # (x, y) -> {side: deque of (order, value)}, no empties
+        self.arrivals = 0  # counts queued values, to find the oldest
         self.lost = 0  # arrivals dropped because a queue was full
         self.pending = []  # (cell, port, packet_history, value)
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None, mark="own", wait=False):
+                 store=None, mark="own", swap=False):
         self._check_cell(cell)
-        if wait:
+        pair = len(port) == 2
+        if pair:
+            if port[0] not in PORTS or port[1] not in PORTS or port[0] == port[1]:
+                raise ValueError("a pair is two different sides, such as 'NW'")
+            if history != ANY:
+                raise ValueError("pair rules do not look at history")
             k = "held"  # the partner is the operand
-        if port not in PORTS or history not in PORTS + (START, ANY):
+        elif port not in PORTS or history not in PORTS + (START, ANY):
             raise ValueError("bad port or history")
+        if swap and not pair:
+            raise ValueError("only a pair can be swapped")
         if op not in OPS or any(p not in PORTS for p in out):
             raise ValueError("bad op or output port")
         if not (isinstance(k, int) or k == "held"):
@@ -115,10 +128,11 @@ class Grid:
             raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
-        if any(r.wait != bool(wait) for key, r in self.rules.get(cell, {}).items()
-               if key != (port, history)):
-            raise ValueError(f"cell {cell} cannot mix one-input and two-input rules")
-        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store, mark, bool(wait))
+        for other, _ in self.rules.get(cell, {}):
+            if (len(other) == 2) != pair and set(other) & set(port):
+                raise ValueError(f"cell {cell}: a side cannot be both one-input and paired")
+        self.rules.setdefault(cell, {})[(port, history)] = Rule(
+            op, k, tuple(out), store, mark, bool(swap))
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -155,28 +169,36 @@ class Grid:
         self.last_port[cell] = port
 
         table = self.rules.get(cell, {})
-        rule = table.get((port, history)) or table.get((port, ANY))
         held = self.held.get(cell, 0)
-        result, note, first = None, "", None
-        if rule and rule.wait:
-            side, queue = self.waiting.get(cell, (port, None))
-            if queue is None or side == port:
-                queue = deque() if queue is None else queue
-                if len(queue) < self.depth:
-                    note = "waits"
-                    queue.append(value)
-                    self.waiting[cell] = (port, queue)
-                else:
-                    note = "full"
-                    self.lost += 1
+        result, note, first, first_port, rule = None, "", None, "", None
+        partners = {p for key, _ in table if len(key) == 2 and port in key
+                    for p in key if p != port}
+        if partners:
+            history = ANY
+            queues = self.waiting.setdefault(cell, {})
+            ready = [side for side in partners if side in queues]
+            if ready:
+                first_port = min(ready, key=lambda side: queues[side][0][0])
+                _, first = queues[first_port].popleft()
+                if not queues[first_port]:
+                    del queues[first_port]
+                rule = table.get((first_port + port, ANY))
+                note = "joins" if rule else "unmatched"
+            elif len(queues.get(port, ())) < self.depth:
+                note = "waits"
+                self.arrivals += 1
+                queues.setdefault(port, deque()).append((self.arrivals, value))
             else:
-                note = "joins"
-                first = queue.popleft()
-                if not queue:
-                    del self.waiting[cell]
-        if rule and note not in ("waits", "full"):
+                note = "full"
+                self.lost += 1
+            if not queues:
+                del self.waiting[cell]
+        else:
+            rule = table.get((port, history)) or table.get((port, ANY))
+        if rule:
             if note == "joins":
-                result = OPS[rule.op](first, value)
+                a, b = (value, first) if rule.swap else (first, value)
+                result = OPS[rule.op](a, b)
             else:
                 result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
@@ -189,7 +211,7 @@ class Grid:
                 self.held[cell] = new & 0xFF
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
-                  held, self.held.get(cell, 0), note, first))
+                  held, self.held.get(cell, 0), note, first, first_port))
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

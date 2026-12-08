@@ -8,10 +8,12 @@ Next
 - [x] Run the traffic test on the board (2026-12-08, all delivered).
 - [x] Visual front end (`vm/`, 2026-12-08).
 - [x] Wait-for-partner rule in simulator and front end (2026-12-08).
-- [ ] Wait-for-partner in the hardware cell; measure the LUT cost.
+- [x] Where and when: 4 single and 12 ordered-pair rules per cell (simulator).
+- [ ] Pair rules in the hardware cell; measure the LUT and RAM cost.
+- [ ] Where, next level: should pair rules also look at each value's route
+  (history)? Origin or treatment tags later if a job needs them.
 - [x] Queue for waiting arrivals, adjustable depth, in simulator and front end.
 - [ ] Full queue: dropped for now; should the sender wait instead?
-- [ ] Maybe: a fixed-side subtract, so "N minus W" can ignore arrival order.
 - [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
       the outcome, and tuning by changing rules.

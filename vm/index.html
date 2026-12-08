@@ -50,6 +50,13 @@
   .row > span:first-child { width:64px; color:var(--dim); }
   .rule { display:flex; gap:6px; align-items:center; border-top:1px solid var(--line); padding:4px 0; }
   .rule span { flex:1; cursor:pointer; }
+  #table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:12px; }
+  #table th { color:var(--dim); font-weight:400; padding:2px; }
+  #table td { border:1px solid var(--line); height:30px; text-align:center; cursor:pointer;
+              overflow:hidden; white-space:nowrap; }
+  #table td.alone { background:#2c3340; }
+  #table td.set { color:var(--out); }
+  #table td.on { outline:2px solid var(--accent); outline-offset:-2px; }
   #log { height:190px; overflow:auto; font:12px ui-monospace,monospace; white-space:pre-wrap; }
   #msg { color:var(--bad); min-height:18px; }
   .hint { color:var(--dim); font-size:12px; }
@@ -85,12 +92,14 @@
     <div id="msg"></div>
     <div class="box">
       <h2 id="title">Rule</h2>
-      <div class="row"><span>when on</span><select id="port"></select>
-        <span>history</span><select id="history"></select></div>
+      <table id="table"></table>
+      <div class="hint" style="margin:4px 0 8px">Row = arrived first, column = then. Diagonal = that side on its own.</div>
+      <div class="row"><span>when</span><select id="port"></select></div>
+      <div class="row"><span>history</span><select id="history"></select></div>
       <div class="row"><span>do</span><select id="op"></select>
         <input id="k" value="0" size="5" title="a number 0-255, or the word held"></div>
-      <div class="row"><span>two inputs</span>
-        <label><input type="checkbox" id="wait">two-input cell: always wait for both</label></div>
+      <div class="row"><span>order</span>
+        <label><input type="checkbox" id="swap">swap: second op first</label></div>
       <div class="row"><span>send to</span>
         <label><input type="checkbox" value="N" class="to">N</label>
         <label><input type="checkbox" value="E" class="to">E</label>
@@ -134,7 +143,9 @@ const num = v => $("signed").checked && v > 127 ? v - 256 : v;
 const options = (select, list) => list.forEach(([v,t]) => {
   const o = el("option", "", t); o.value = v; select.appendChild(o);
 });
-options($("port"), [...PORTS.map(p => [p,p]), ["*","any side"]]);
+options($("port"), [...PORTS.map(p => [p, p + " alone"]),
+  ...PORTS.flatMap(a => PORTS.filter(b => b !== a).map(b => [a+b, `${a} then ${b}`])),
+  ["*","each side alone"], ["**","any two sides"]]);
 options($("history"), [["*","any"], ...PORTS.map(p => [p,p]), ["-","none"]]);
 options($("op"), ["pass","add","sub","and","or","xor","ge"].map(o => [o, o === "ge" ? "pass if >=" : o]));
 
@@ -183,17 +194,62 @@ function build() {
   }
 }
 
+const SIGN = {pass:"pass", add:"+", sub:"−", and:"&", or:"|", xor:"^", ge:"≥"};
+const isPair = port => port.length === 2;   // "NW" and "**"
+
 function ruleText(r) {
-  const k = r.op === "pass" ? "" : " " + r.k;
-  let t = `on ${r.port}` + (r.history === "*" ? "" : ` (history ${r.history})`) +
-          `: ${r.op === "ge" ? "pass if >=" : r.op}${k}`;
-  if (r.wait) t = `on ${r.port}` + (r.history === "*" ? "" : ` (history ${r.history})`) +
-      ": wait for partner, then " + (r.op === "pass" ? "send the first" :
-        `first ${r.op === "ge" ? "if >=" : r.op} second`);
+  const op = r.op === "ge" ? "pass if >=" : r.op;
+  let t;
+  if (r.port.length === 2) {
+    const [a, b] = r.swap ? [r.port[1], r.port[0]] : [r.port[0], r.port[1]];
+    t = `${r.port[0]} then ${r.port[1]}: ` + (r.op === "pass" ? `send ${a}` : `${a} ${op} ${b}`);
+  } else {
+    t = `${r.port} alone` + (r.history === "*" ? "" : ` (history ${r.history})`) +
+        `: ${op}` + (r.op === "pass" ? "" : " " + r.k);
+  }
   t += r.out.length ? " → " + r.out.join(" ") : ", keep quiet";
   if (r.store !== null) t += `, hold ${r.store === "in" ? "input" : r.store === "out" ? "result" : r.store}`;
   if (r.mark === "keep") t += ", keep history";
   return t;
+}
+
+// the 16 entries of the selected cell: row arrived first, column second
+function drawTable(rules) {
+  const t = $("table"); t.textContent = "";
+  const head = t.insertRow(); head.appendChild(el("th", "", "first＼then"));
+  PORTS.forEach(p => head.appendChild(el("th", "", p)));
+  PORTS.forEach(a => {
+    const row = t.insertRow(); row.appendChild(el("th", "", a));
+    PORTS.forEach(b => {
+      const port = a === b ? a : a + b;
+      const mine = rules.filter(r => r.port === port);
+      const td = row.insertCell();
+      td.className = (a === b ? "alone " : "") + (mine.length ? "set " : "") +
+                     ($("port").value === port ? "on" : "");
+      if (mine.length) {
+        const r = mine[0];
+        td.textContent = SIGN[r.op] + (r.swap ? "⇄" : "") +
+          (r.out.length ? " " + r.out.map(p => ARROW[p]).join("") : "") +
+          (mine.length > 1 ? ` +${mine.length - 1}` : "");
+        td.title = mine.map(ruleText).join("\n");
+      } else td.textContent = "·";
+      td.onclick = () => {
+        if (mine.length) edit(mine[0]); else { $("port").value = port; portChanged(); }
+        draw();
+      };
+    });
+  });
+}
+
+let wasPair = false;
+// pairs take their partner as the number and ignore history
+function portChanged() {
+  const pair = isPair($("port").value);
+  $("history").disabled = $("k").disabled = pair;
+  $("swap").disabled = !pair;
+  if (pair) { $("history").value = "*"; $("k").value = "held"; }
+  else { $("swap").checked = false; if (wasPair) $("k").value = "0"; }
+  wasPair = pair;
 }
 
 function draw() {
@@ -219,15 +275,15 @@ function draw() {
     mid.appendChild(el("span", "", `${x},${y}`));
     mid.appendChild(el("b", "", num(held[x+","+y] ?? 0)));
     mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
-    const w = S.waiting.find(w => w[0] === x && w[1] === y);
-    if (w) {
-      const [, , side, q] = w;
-      const line = el("span", "waits" + (q.length >= S.depth ? " full" : ""),
-        `${side}: ${q.slice(0, 3).map(num).join(" ")}${q.length > 3 ? " …" : ""}`);
-      mid.appendChild(line);
-      mid.appendChild(el("span", "waits" + (q.length >= S.depth ? " full" : ""), `queued ${q.length}/${S.depth}`));
-      c.title = `queued from ${side}, oldest first: ${q.map(num).join(" ")}`;
-    } else c.title = "";
+    const held_up = S.waiting.filter(w => w[0] === x && w[1] === y);
+    held_up.forEach(([, , side, q]) => {
+      const full = q.length >= S.depth ? " full" : "";
+      mid.appendChild(el("span", "waits" + full,
+        `${side}: ${q.slice(0, 3).map(num).join(" ")}${q.length > 3 ? " …" : ""}`));
+      mid.appendChild(el("span", "waits" + full, `queued ${q.length}/${S.depth}`));
+    });
+    c.title = held_up.map(([, , side, q]) =>
+      `queued from ${side}, oldest first: ${q.map(num).join(" ")}`).join("\n");
     c.appendChild(mid);
     new Set(rules.flatMap(r => r.out)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
@@ -247,6 +303,7 @@ function draw() {
     }
   });
   $("title").textContent = `Rules for cell ${sel[0]},${sel[1]}`;
+  drawTable(S.rules.filter(r => r.x === sel[0] && r.y === sel[1]));
   const list = $("rules"); list.textContent = "";
   S.rules.filter(r => r.x === sel[0] && r.y === sel[1]).forEach(r => {
     const row = el("div", "rule");
@@ -262,17 +319,12 @@ function draw() {
 }
 
 function edit(r) {
-  $("port").value = r.port; $("history").value = r.history; $("op").value = r.op; $("k").value = r.k;
+  $("port").value = r.port; portChanged();
+  $("history").value = r.history; $("op").value = r.op; $("k").value = r.k;
   document.querySelectorAll(".to").forEach(b => b.checked = r.out.includes(b.value));
   const number = typeof r.store === "number";
   $("store").value = number ? "n" : (r.store ?? ""); if (number) $("storen").value = r.store;
-  $("mark").value = r.mark; $("wait").checked = r.wait; waitChanged();
-}
-
-// a waiting rule always uses its partner as the number
-function waitChanged() {
-  $("k").disabled = $("wait").checked;
-  if ($("wait").checked) $("k").value = "held";
+  $("mark").value = r.mark; $("swap").checked = r.swap;
 }
 
 function formRule() {
@@ -282,7 +334,7 @@ function formRule() {
     k: k === "held" ? "held" : (/^\d+$/.test(k) ? Number(k) : k),
     out: [...document.querySelectorAll(".to")].filter(b => b.checked).map(b => b.value),
     store: store === "" ? null : store === "n" ? $("storen").value.trim() : store,
-    mark:$("mark").value, wait:$("wait").checked };
+    mark:$("mark").value, swap:$("swap").checked };
 }
 
 async function send() {
@@ -304,10 +356,8 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
-$("wait").onchange = () => {
-  if ($("wait").checked) $("port").value = "*";   // both inputs, whichever sides
-  waitChanged();
-};
+$("port").onchange = () => { portChanged(); if (S) draw(); };
+portChanged();
 $("step").onclick = () => { stop(); call("/step", {}); };
 $("play").onclick = () => {
   if (timer !== null) return stop();

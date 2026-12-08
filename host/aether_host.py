@@ -23,8 +23,6 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
-    if rule.wait:
-        raise ValueError("the board cell cannot wait for a partner yet")
     k = rule.k
     if rule.store is None:
         store = 0
@@ -55,6 +53,8 @@ def cell_config(table):
     specific histories and no ANY rule, the second one becomes the default,
     so it also catches histories the simulator would drop.
     """
+    if any(len(port) > 1 for port, _ in table):
+        raise ValueError("the board cell has no pair rules yet")
     writes = []
     for p, port in enumerate(PORTS):
         specific = sorted((CODES.index(h), r) for (q, h), r in table.items()

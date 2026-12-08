@@ -2,9 +2,9 @@
 
 
 def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own",
-          wait=False):
+          swap=False):
     return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
-            "out": list(out), "store": store, "mark": mark, "wait": wait}
+            "out": list(out), "store": store, "mark": mark, "swap": swap}
 
 
 def _setup(rules, mode="path"):
@@ -40,14 +40,26 @@ RUNNING_TOTAL = _setup([
     _rule(3, 2, "W", ["E"]),
 ])
 
+# Where AND when, at cell 1,1. N then W: subtract, out at E1.
+# W then N: add, out at N1.
+WHERE_AND_WHEN = _setup([
+    _rule(0, 1, "W", ["E"]),
+    _rule(1, 0, "N", ["S"]),
+    _rule(1, 0, "S", ["N"]),
+    _rule(1, 1, "NW", ["E"], op="sub"),
+    _rule(1, 1, "WN", ["N"], op="add"),
+    _rule(2, 1, "W", ["E"]),
+    _rule(3, 1, "W", ["E"]),
+])
+
 # Cell 1,1 waits until both N1 and W1 have arrived, then adds them. The next
 # cell reads the history to see which came second: the sum leaves at E1 if N
 # was first, or at N2 if W was first.
 WAIT_FOR_BOTH = _setup([
     _rule(0, 1, "W", ["E"]),
     _rule(1, 0, "N", ["S"]),
-    _rule(1, 1, "N", ["E"], op="add", k="held", wait=True),
-    _rule(1, 1, "W", ["E"], op="add", k="held", wait=True),
+    _rule(1, 1, "NW", ["E"], op="add"),
+    _rule(1, 1, "WN", ["E"], op="add"),
     _rule(2, 1, "W", ["E"], history="W"),
     _rule(2, 1, "W", ["N"], history="N"),
     _rule(2, 0, "S", ["N"]),
@@ -55,15 +67,17 @@ WAIT_FOR_BOTH = _setup([
 ])
 
 # A queue at cell 1,1. Send several numbers into N1 and run: they stack up. Then
-# send as many into W1: they pair off oldest first, N minus W.
+# send as many into W1. WHERE fixes the sum, so it is always N minus W,
+# whichever side is ahead.
 PIPELINE = _setup([
     _rule(0, 1, "W", ["E"]),
     _rule(1, 0, "N", ["S"]),
-    _rule(1, 1, "N", ["E"], op="sub", k="held", wait=True),
-    _rule(1, 1, "W", ["E"], op="sub", k="held", wait=True),
+    _rule(1, 1, "NW", ["E"], op="sub"),
+    _rule(1, 1, "WN", ["E"], op="sub", swap=True),
     _rule(2, 1, "W", ["E"]),
     _rule(3, 1, "W", ["E"]),
 ])
 
-EXAMPLES = {"pipeline queue": PIPELINE, "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
+EXAMPLES = {"where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
+             "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

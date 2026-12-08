@@ -21,8 +21,8 @@ def act(session, path, body):
     if path == "/rule":
         removed = session.set_rule(body["cell"], body["scope"], body["rule"])
         if removed:
-            return (f"a cell is one-input or two-input: removed {removed} "
-                    "rule(s) of the other kind")
+            return (f"a side is one-input or paired: removed {removed} "
+                    "clashing rule(s)")
     elif path == "/delete":
         session.delete_rule(body["cell"], body["scope"], body["port"],
                             body["history"])
