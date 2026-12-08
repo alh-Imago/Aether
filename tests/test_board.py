@@ -69,6 +69,20 @@ class Replay:
         return out
 
 
+class PortTests(unittest.TestCase):
+    def test_finds_the_tang_serial_side(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("usb-Digilent_X-if00-port0",
+                         "usb-SIPEED_USB_Debugger_1-if00-port0",
+                         "usb-SIPEED_USB_Debugger_1-if01-port0"):
+                Path(tmp, name).touch()
+            self.assertTrue(host.find_port(tmp).endswith("1-if01-port0"))
+
+    def test_nothing_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(host.find_port(tmp))
+
+
 @unittest.skipUnless(shutil.which("iverilog"), "iverilog not installed")
 class BoardTests(unittest.TestCase):
     def test_all_jobs_match_the_simulator(self):

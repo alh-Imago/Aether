@@ -6,7 +6,8 @@ dispatcher, where the path data has taken can influence the result.
 **Status (2026-12-08):** simulator with options A (the history picks which
 stored rule runs) and B (each cell holds one byte). A Verilog cell exists for
 costing on the Tang Nano 20K, and a 4 x 4 board design with a UART loader that
-passes in simulation. Not yet run on a board.
+has run on a real board (2026-12-08): all five order-job layouts matched the
+simulator.
 
 ## Layout and use
 
@@ -35,7 +36,7 @@ The Verilog tests need `iverilog`; the cost build needs `yosys` and
     fpga/build_tang.sh
     openFPGALoader -b tangnano20k fpga/build/aether_board.fs
     sleep 3
-    python3 -m host.aether_host --port /dev/ttyUSB1
+    python3 -m host.aether_host
 
 The load is to SRAM, so it is gone after a power cycle.
 

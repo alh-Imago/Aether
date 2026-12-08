@@ -1,13 +1,15 @@
 # Open items
 
 Next
-- [ ] Run the 4 x 4 board design on the Tang and record the result.
+- [x] Run the 4 x 4 board design on the Tang (2026-12-08, all pass).
 - [ ] `--size` option; build upwards to find the real limit (estimate: 8 x 8
       comfortable, 9 x 9 stretch).
 - [ ] Traffic test: how long packets wait at a busy join, shared link against
       separate links.
 
 Later
+- [ ] One run on the board's serial port answered `.0Ki` instead of the
+      identify reply; the next run passed. Cause not known; watch for it.
 - [ ] Feed from the edges only, instead of injecting into any cell.
 - [ ] Hold data on the board: block RAM first, then the Tang's SDRAM (S-Core
       already has a controller), with buffers at the edges. UART then only

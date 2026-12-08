@@ -1,7 +1,8 @@
 """Run jobs on the Aether board and compare with the simulator.
 
 From the repo root, after loading the bitstream:
-    python3 -m host.aether_host --port /dev/ttyUSB1
+    python3 -m host.aether_host            (finds the Tang's serial port)
+    python3 -m host.aether_host --port /dev/ttyUSB2
 Uses only the Python standard library (Linux).
 """
 import argparse
@@ -124,6 +125,10 @@ class SerialLink:
         attr[4] = attr[5] = termios.B115200
         termios.tcsetattr(self.fd, termios.TCSANOW, attr)
         termios.tcflush(self.fd, termios.TCIOFLUSH)
+        # Throw away anything still arriving from before we opened the port.
+        end = time.time() + 1.0
+        while time.time() < end and select.select([self.fd], [], [], 0.2)[0]:
+            os.read(self.fd, 256)
 
     def write(self, data):
         while data:
@@ -137,6 +142,12 @@ class SerialLink:
                 raise TimeoutError("no answer from the board")
             got += os.read(self.fd, n - len(got))
         return got
+
+
+def find_port(by_id="/dev/serial/by-id"):
+    """The Tang's serial link is the second interface of its SIPEED debugger."""
+    found = sorted(glob.glob(os.path.join(by_id, "*SIPEED*-if01-*")))
+    return found[0] if len(found) == 1 else None
 
 
 def run_on_board(link, at, order, value=42):
@@ -179,8 +190,12 @@ def run_jobs(link):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--port", default="/dev/ttyUSB1")
+    ap.add_argument("--port", help="default: find the Tang by its USB name")
     args = ap.parse_args()
+    args.port = args.port or find_port()
+    if not args.port:
+        sys.exit("Tang serial port not found (or more than one); use --port")
+    print("port:", args.port)
     try:
         failures = run_jobs(SerialLink(args.port))
     except (OSError, RuntimeError) as err:

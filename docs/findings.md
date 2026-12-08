@@ -101,3 +101,10 @@ Same ranking as the first run. Match: about +10 to +13%. Full table: about
 464, DFF 652, RAM16 96 of 648, Fmax 88 MHz against 27 needed (cloud machine).
 In simulation, driven through the UART pins, five order-job layouts give the
 same outputs as the Python simulator. Not yet run on a board.
+
+## 2026-12-08, first run on hardware
+
+Tang Nano 20K, built and loaded on Alan's OptiPlex: LUT4 3366 of 20736, ALU 600,
+DFF 653, RAM16 96 of 648, Fmax 98 MHz against 27 needed. All five order-job
+layouts gave the same outputs as the simulator. Serial link: the second SIPEED
+interface (`/dev/ttyUSB2` on that machine).
