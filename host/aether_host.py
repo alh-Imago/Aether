@@ -12,8 +12,10 @@ import select
 import sys
 import termios
 import time
+from dataclasses import replace
 
 from sim import Grid, PORTS, ANY
+from sim.grid import OPPOSITE
 from sim.jobs import (FROM, JOIN, shared_link, separate_links, long_link)
 
 W, H = 4, 4
@@ -23,6 +25,10 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
+    if rule.turn:
+        raise ValueError("the board cell cannot turn outputs by sign yet")
+    if rule.out == "opposite":
+        raise ValueError("resolve 'opposite' to a side first")
     k = rule.k
     if rule.store is None:
         store = 0
@@ -55,6 +61,9 @@ def cell_config(table):
     """
     if any(len(port) > 1 for port, _ in table):
         raise ValueError("the board cell has no pair rules yet")
+    table = {(port, h): (replace(r, out=(OPPOSITE[port],))
+                         if r.out == "opposite" else r)
+             for (port, h), r in table.items()}
     writes = []
     for p, port in enumerate(PORTS):
         specific = sorted((CODES.index(h), r) for (q, h), r in table.items()

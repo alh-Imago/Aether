@@ -2,9 +2,10 @@
 
 
 def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own",
-          swap=False):
+          swap=False, turn=False):
     return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
-            "out": list(out), "store": store, "mark": mark, "swap": swap}
+            "out": out if out == "opposite" else list(out), "store": store,
+            "mark": mark, "swap": swap, "turn": turn}
 
 
 def _setup(rules, mode="path"):
@@ -78,6 +79,18 @@ PIPELINE = _setup([
     _rule(3, 1, "W", ["E"]),
 ])
 
-EXAMPLES = {"where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
+# Cell 1,1 computes N minus W and steers by the sign. Every other cell is plain
+# wire (each side to its opposite). Send into N1 and W1:
+#   zero      leaves S1 and E1
+#   positive  leaves W1 and S1 (turned clockwise)
+#   negative  leaves E1 and N1 (turned anticlockwise)
+_WIRES = [_rule(x, y, side, "opposite")
+          for y in range(4) for x in range(4) if (x, y) != (1, 1) for side in "NESW"]
+TURN_BY_SIGN = _setup(_WIRES + [
+    _rule(1, 1, "NW", "opposite", op="sub", turn=True),
+    _rule(1, 1, "WN", "opposite", op="sub", swap=True, turn=True),
+])
+
+EXAMPLES = {"turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
              "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

@@ -101,10 +101,15 @@
       <div class="row"><span>order</span>
         <label><input type="checkbox" id="swap">swap: second op first</label></div>
       <div class="row"><span>send to</span>
+        <select id="outmode"><option value="opposite">opposite side(s)</option>
+          <option value="chosen">these:</option></select>
         <label><input type="checkbox" value="N" class="to">N</label>
         <label><input type="checkbox" value="E" class="to">E</label>
         <label><input type="checkbox" value="S" class="to">S</label>
         <label><input type="checkbox" value="W" class="to">W</label></div>
+      <div class="row"><span>steer</span>
+        <label title="+ turns the outputs clockwise, − anticlockwise, 0 leaves them">
+          <input type="checkbox" id="turn" checked>turn by sign of result</label></div>
       <div class="row"><span>then hold</span><select id="store">
           <option value="">leave as is</option><option value="in">the input</option>
           <option value="out">the result</option><option value="n">a number</option></select>
@@ -121,7 +126,7 @@
     </div>
     <div class="box"><h2>Board check (4 x 4 Tang)</h2><div id="boardcheck" class="hint"></div></div>
     <div class="box"><h2>What happened</h2><div id="log"></div></div>
-    <div class="hint">Type numbers (0-255, spaces between) in the orange boxes round the edge, press
+    <div class="hint">Type numbers (-128 to 255, spaces between) in the orange boxes round the edge, press
       Send inputs, then Step or Play. One value per box goes in each tick. Green numbers are what
       came out on that side. One hop per tick: this is not the board's clock timing.</div>
   </aside>
@@ -197,6 +202,13 @@ function build() {
 const SIGN = {pass:"pass", add:"+", sub:"−", and:"&", or:"|", xor:"^", ge:"≥"};
 const isPair = port => port.length === 2;   // "NW" and "**"
 
+const OPPOSITE = {N:"S", E:"W", S:"N", W:"E"};
+// where a rule sends before any turning
+const baseOut = r => r.out === "opposite" ? [...r.port].map(p => OPPOSITE[p]) : r.out;
+function outChanged() {
+  document.querySelectorAll(".to").forEach(b => b.disabled = $("outmode").value === "opposite");
+}
+
 function ruleText(r) {
   const op = r.op === "ge" ? "pass if >=" : r.op;
   let t;
@@ -207,7 +219,9 @@ function ruleText(r) {
     t = `${r.port} alone` + (r.history === "*" ? "" : ` (history ${r.history})`) +
         `: ${op}` + (r.op === "pass" ? "" : " " + r.k);
   }
-  t += r.out.length ? " → " + r.out.join(" ") : ", keep quiet";
+  const to = baseOut(r);
+  t += to.length ? " → " + to.join(" ") + (r.out === "opposite" ? " (opposite)" : "") : ", keep quiet";
+  if (r.turn) t += ", turn by sign";
   if (r.store !== null) t += `, hold ${r.store === "in" ? "input" : r.store === "out" ? "result" : r.store}`;
   if (r.mark === "keep") t += ", keep history";
   return t;
@@ -229,7 +243,8 @@ function drawTable(rules) {
       if (mine.length) {
         const r = mine[0];
         td.textContent = SIGN[r.op] + (r.swap ? "⇄" : "") +
-          (r.out.length ? " " + r.out.map(p => ARROW[p]).join("") : "") +
+          (baseOut(r).length ? " " + baseOut(r).map(p => ARROW[p]).join("") : "") +
+          (r.turn ? "↻" : "") +
           (mine.length > 1 ? ` +${mine.length - 1}` : "");
         td.title = mine.map(ruleText).join("\n");
       } else td.textContent = "·";
@@ -285,7 +300,7 @@ function draw() {
     c.title = held_up.map(([, , side, q]) =>
       `queued from ${side}, oldest first: ${q.map(num).join(" ")}`).join("\n");
     c.appendChild(mid);
-    new Set(rules.flatMap(r => r.out)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
+    new Set(rules.flatMap(baseOut)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
       const waiting = S.flight.filter(f => f.x === x && f.y === y && f.port === p);
       if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => num(f.value)).join(" ")));
@@ -321,7 +336,9 @@ function draw() {
 function edit(r) {
   $("port").value = r.port; portChanged();
   $("history").value = r.history; $("op").value = r.op; $("k").value = r.k;
-  document.querySelectorAll(".to").forEach(b => b.checked = r.out.includes(b.value));
+  $("outmode").value = r.out === "opposite" ? "opposite" : "chosen"; outChanged();
+  document.querySelectorAll(".to").forEach(b => b.checked = r.out !== "opposite" && r.out.includes(b.value));
+  $("turn").checked = r.turn;
   const number = typeof r.store === "number";
   $("store").value = number ? "n" : (r.store ?? ""); if (number) $("storen").value = r.store;
   $("mark").value = r.mark; $("swap").checked = r.swap;
@@ -332,7 +349,9 @@ function formRule() {
   const store = $("store").value;
   return { port:$("port").value, history:$("history").value, op:$("op").value,
     k: k === "held" ? "held" : (/^\d+$/.test(k) ? Number(k) : k),
-    out: [...document.querySelectorAll(".to")].filter(b => b.checked).map(b => b.value),
+    out: $("outmode").value === "opposite" ? "opposite" :
+      [...document.querySelectorAll(".to")].filter(b => b.checked).map(b => b.value),
+    turn: $("turn").checked,
     store: store === "" ? null : store === "n" ? $("storen").value.trim() : store,
     mark:$("mark").value, swap:$("swap").checked };
 }
@@ -356,6 +375,8 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
+$("outmode").onchange = outChanged;
+outChanged();
 $("port").onchange = () => { portChanged(); if (S) draw(); };
 portChanged();
 $("step").onclick = () => { stop(); call("/step", {}); };

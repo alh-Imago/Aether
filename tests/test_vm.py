@@ -91,7 +91,8 @@ class SessionTests(unittest.TestCase):
 
     def test_board_check(self):
         for name in EXAMPLES:
-            if name not in ("where and when", "wait for both", "pipeline queue"):
+            if name not in ("turn by sign", "where and when", "wait for both",
+                            "pipeline queue"):
                 self.assertEqual(self.load(name).board_check(), [], name)
         self.assertTrue(Session(6, 6).board_check())
 

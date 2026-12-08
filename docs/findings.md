@@ -196,3 +196,17 @@ because the order of arrival is known. That is 4 + 12 = 16 entries per cell.
 - A pair order with no rule uses up both values: an "A then B" detector.
 - Each side now has its own queue; a partner takes the oldest waiting value.
 - Pair rules do not look at history yet.
+
+## 2026-12-08, outputs: opposite, then turned by sign (simulator only)
+
+Alan's basic output set: a single goes to the opposite side, a pair to both
+opposites. The result then steers it, for singles and pairs alike: positive
+turns the outputs one step clockwise, zero leaves them, negative one step
+anticlockwise.
+
+- "Sign" is the result read as a signed byte, so 128 to 255 count as negative.
+  A sum that overflows (100 + 100) therefore turns anticlockwise.
+- N - W then steers three ways: a compare that routes, with no separate branch.
+- A pair sends two copies of the result, so a grid of such cells can multiply
+  traffic.
+- Outputs only, not on the board yet.

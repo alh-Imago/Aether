@@ -24,6 +24,11 @@ queued it joins its own side's queue (separate from the held byte). Each queue
 holds `depth` values; when full, a further arrival is dropped (there is no
 backpressure yet). Pair rules do not look at history.
 
+Outputs: a list of sides, or "opposite": the side opposite each input (one for a
+single, two for a pair, so N then W sends to S and E). With turn=True the
+result, read as a signed byte, rotates those outputs one step: positive
+clockwise, negative anticlockwise, zero not at all.
+
 Modes (set for the whole grid):
   none   rules see the arrival port only
   path   rules also see the history carried in the packet
@@ -59,10 +64,21 @@ OPS = {
 class Rule:
     op: str = "pass"
     k: object = 0  # a number, or "held"
-    out: tuple = ()  # ports to send the result to
+    out: object = ()  # ports to send the result to, or "opposite"
     store: object = None  # None, "in", "out" or a number
     mark: str = "own"  # history put on outgoing packets: "own" or "keep"
     swap: bool = False  # pair rules: compute "second op first"
+    turn: bool = False  # rotate the outputs by the sign of the result
+
+
+def outputs(rule, inputs, result):
+    """The sides a rule sends to, given the input side(s) and the result."""
+    sides = ([OPPOSITE[p] for p in inputs] if rule.out == "opposite"
+             else list(rule.out))
+    if rule.turn:
+        step = 0 if result == 0 else 1 if result < 128 else -1
+        sides = [PORTS[(PORTS.index(p) + step) % 4] for p in sides]  # NESW = clockwise
+    return tuple(sides)
 
 
 @dataclass(frozen=True)
@@ -79,6 +95,7 @@ class Event:
     note: str = ""  # paired sides: "waits", "full", "joins" or "unmatched"
     first: object = None  # the queued value used up by this arrival
     first_port: str = ""  # and the side it came from
+    sent: tuple = ()  # the sides the result actually went to
 
 
 class Grid:
@@ -105,7 +122,7 @@ class Grid:
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None, mark="own", swap=False):
+                 store=None, mark="own", swap=False, turn=False):
         self._check_cell(cell)
         pair = len(port) == 2
         if pair:
@@ -118,7 +135,9 @@ class Grid:
             raise ValueError("bad port or history")
         if swap and not pair:
             raise ValueError("only a pair can be swapped")
-        if op not in OPS or any(p not in PORTS for p in out):
+        if out != "opposite":
+            out = tuple(out)
+        if op not in OPS or (out != "opposite" and any(p not in PORTS for p in out)):
             raise ValueError("bad op or output port")
         if not (isinstance(k, int) or k == "held"):
             raise ValueError("k must be a number or 'held'")
@@ -132,7 +151,7 @@ class Grid:
             if (len(other) == 2) != pair and set(other) & set(port):
                 raise ValueError(f"cell {cell}: a side cannot be both one-input and paired")
         self.rules.setdefault(cell, {})[(port, history)] = Rule(
-            op, k, tuple(out), store, mark, bool(swap))
+            op, k, out, store, mark, bool(swap), bool(turn))
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -171,6 +190,7 @@ class Grid:
         table = self.rules.get(cell, {})
         held = self.held.get(cell, 0)
         result, note, first, first_port, rule = None, "", None, "", None
+        sent = ()
         partners = {p for key, _ in table if len(key) == 2 and port in key
                     for p in key if p != port}
         if partners:
@@ -203,7 +223,9 @@ class Grid:
                 result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
                 result &= 0xFF
-                for out in rule.out:
+                inputs = (first_port, port) if note == "joins" else (port,)
+                sent = outputs(rule, inputs, result)
+                for out in sent:
                     marked = port if rule.mark == "own" else packet_history
                     self._send(cell, marked, out, result)
             new = {None: None, "in": value, "out": result}.get(rule.store, rule.store)
@@ -211,7 +233,7 @@ class Grid:
                 self.held[cell] = new & 0xFF
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
-                  held, self.held.get(cell, 0), note, first, first_port))
+                  held, self.held.get(cell, 0), note, first, first_port, sent))
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

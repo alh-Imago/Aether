@@ -9,7 +9,8 @@ Next
 - [x] Visual front end (`vm/`, 2026-12-08).
 - [x] Wait-for-partner rule in simulator and front end (2026-12-08).
 - [x] Where and when: 4 single and 12 ordered-pair rules per cell (simulator).
-- [ ] Pair rules in the hardware cell; measure the LUT and RAM cost.
+- [x] Opposite outputs and turn-by-sign, singles and pairs (simulator).
+- [ ] Pair rules and turn-by-sign in the hardware cell; measure LUT and RAM cost.
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.
 - [x] Queue for waiting arrivals, adjustable depth, in simulator and front end.

@@ -1,5 +1,5 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
-from host.aether_host import cell_config, rule_word
+from host.aether_host import cell_config
 from sim import Grid, PORTS, ANY, START, MODES
 
 MAX_SIDE = 12
@@ -35,7 +35,7 @@ class Session:
             for (port, history), r in table.items():
                 try:
                     self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
-                                       r.store, r.mark, r.swap)
+                                       r.store, r.mark, r.swap, r.turn)
                 except ValueError:
                     dropped += 1
         return dropped
@@ -80,8 +80,8 @@ class Session:
         ports = {"*": PORTS, "**": PAIRS}.get(rule["port"], (rule["port"],))
         self.grid._check_cell(tuple(cell))
         args = [(port, rule.get("history", ANY), rule.get("op", "pass"), k,
-                 tuple(rule.get("out", ())), store, rule.get("mark", "own"),
-                 bool(rule.get("swap", False)))
+                 rule.get("out", ()), store, rule.get("mark", "own"),
+                 bool(rule.get("swap", False)), bool(rule.get("turn", False)))
                 for port in ports]
         scratch = Grid(1, 1, self.grid.mode)
         for a in args:
@@ -134,7 +134,7 @@ class Session:
     def queue(self, name, values):
         """Add values to an edge's input; one goes in per tick."""
         self.edge_cell(name)
-        values = [_byte(v) for v in values]
+        values = [_signed_byte(v) for v in values]
         if values:
             self.queues.setdefault(name, []).extend(values)
 
@@ -177,8 +177,6 @@ class Session:
         for cell, table in sorted(self.grid.rules.items()):
             try:
                 cell_config(table)
-                for rule in table.values():
-                    rule_word(rule)
             except ValueError as err:
                 problems.append(f"cell {cell[0]},{cell[1]}: {err}")
         return problems
@@ -208,7 +206,8 @@ class Session:
 
     def rule_list(self):
         return [{"x": x, "y": y, "port": port, "history": history, "op": r.op,
-                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark, "swap": r.swap}
+                 "k": r.k,
+                 "out": r.out if r.out == "opposite" else list(r.out), "store": r.store, "mark": r.mark, "swap": r.swap, "turn": r.turn}
                 for (x, y), table in sorted(self.grid.rules.items())
                 for (port, history), r in sorted(table.items())]
 
@@ -227,7 +226,8 @@ class Session:
                                  "cells again")
             fresh.grid.set_rule(   # strict: a clash is an error
                 (r["x"], r["y"]), r["port"], r["history"], r["op"], r["k"],
-                tuple(r["out"]), r["store"], r["mark"], r.get("swap", False))
+                r["out"], r["store"], r["mark"], r.get("swap", False),
+                r.get("turn", False))
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 
@@ -239,6 +239,17 @@ def _byte(value):
     if not 0 <= value <= 255:
         raise ValueError(f"{value} is not a byte (0 to 255)")
     return value
+
+
+def _signed_byte(value):
+    """An input may be typed as -128..255; negatives are stored as a byte."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"'{value}' is not a number") from None
+    if not -128 <= number <= 255:
+        raise ValueError(f"{number} does not fit a byte (-128 to 255)")
+    return number & 0xFF
 
 
 def _describe(e):
@@ -268,8 +279,13 @@ def _describe(e):
         text += f" (negative: {e.result - 256})"
     if e.result is None:
         text += ", blocked"
-    elif e.rule.out:
-        text += f" -> {e.result} to {' '.join(e.rule.out)}"
+    elif e.sent:
+        text += f" -> {e.result} to {' '.join(e.sent)}"
+        if e.rule.turn:
+            way = ("straight, zero" if e.result == 0 else
+                   "turned clockwise, positive" if e.result < 128 else
+                   "turned anticlockwise, negative")
+            text += f" ({way})"
     else:
         text += f" = {e.result}, not sent"
     if e.held_after != e.held_before:
