@@ -81,3 +81,16 @@ One cell, synthesis only:
   one cell at a time. The grid has not been simulated as a whole.
 - Limits of this cell: at most one packet per two clocks; cells sending into
   each other in a ring can deadlock; serial links not built or costed.
+
+### Repeat on Alan's OptiPlex, 2026-12-08
+
+Same script, his own tool versions.
+
+| Version | One cell LUT / ALU / FF / RAM16 | 3x3 LUT4 | vs no history | Fmax |
+|---|---|---|---|---|
+| no history | 124 / 16 / 20 / 5 | 1488 | - | 169 MHz |
+| history, full table | 133 / 16 / 23 / 10 | 1858 | +25% | 130 MHz |
+| history, match | 137 / 16 / 23 / 6 | 1639 | +10% | 176 MHz |
+
+Same ranking as the first run. Match: about +10 to +13%. Full table: about
++25 to +29%.
