@@ -13,31 +13,92 @@ def cell(link=3, port="N", **kw):
 
 
 def feed(g, *values, side="N"):
-    """Returns the exit side and score after each value."""
+    """Returns the exit side, strength and lean after each value."""
     seen = []
     for value in values:
         g.inject((0, 0), side, value & 0xFF)
         g.run()
-        seen.append((g.events[-1].sent[0], g.events[-1].score[1]))
+        seen.append((g.events[-1].sent[0],) + g.events[-1].link[1])
     return seen
 
 
+def two_subjects(fade):
+    """One cell, linked N and E sides: N is the link watched, E is other work."""
+    g = cell(2, "N", fade=fade)
+    g.set_rule((0, 0), "E", out="opposite")
+    return g
+
+
+KEY = ((0, 0), ("N", "*"))
+
+
+def other(g, times):
+    for _ in range(times):
+        g.inject((0, 0), "E", 1)
+        g.run()
+
+
 class LinkTests(unittest.TestCase):
-    def test_a_link_has_to_be_earned_and_can_be_lost(self):
+    def test_a_link_has_to_be_earned(self):
         # plain exit is S, clockwise of S is W
-        self.assertEqual(feed(cell(), 5, 9, 2, -1, -4),
-                         [("S", 1), ("S", 2), ("W", 3), ("S", 2), ("S", 1)])
+        self.assertEqual(feed(cell(), 5, 9, 2), [("S", 1, 1), ("S", 2, 2), ("W", 3, 3)])
 
-    def test_negative_turns_the_other_way(self):
-        self.assertEqual(feed(cell(2), -1, -1), [("S", -1), ("E", -2)])
+    def test_the_lean_picks_the_way(self):
+        self.assertEqual(feed(cell(2), -1, -1), [("S", 1, -1), ("E", 2, -2)])
+        # strong, but the results cancel: related, with no direction
+        self.assertEqual(feed(cell(2), 1, -1), [("S", 1, 1), ("S", 2, 0)])
 
-    def test_zero_leaves_the_score(self):
-        self.assertEqual(feed(cell(1), 1, 0, 0), [("W", 1), ("W", 1), ("W", 1)])
+    def test_meeting_counts_whatever_the_result(self):
+        self.assertEqual(feed(cell(3), 0, 0, 0)[-1], ("S", 3, 0))
+        g = cell(3, op="ge", k=10)   # every value blocked
+        for _ in range(3):
+            g.inject((0, 0), "N", 1)
+            g.run()
+        self.assertEqual(g.links[KEY], (3, 0, 0))
 
-    def test_score_stops_at_the_limits(self):
+    def test_numbers_stop_at_the_limits(self):
         g = cell()
-        self.assertEqual(feed(g, *[1] * 20)[-1][1], 7)
-        self.assertEqual(feed(g, *[-1] * 40)[-1][1], -8)
+        self.assertEqual(feed(g, *[1] * 20)[-1][1:], (7, 7))
+        self.assertEqual(feed(g, *[-1] * 40)[-1][1:], (7, -8))
+
+    def test_other_work_fades_a_link_until_it_is_forgotten(self):
+        g = two_subjects(fade=2)
+        feed(g, 1, 1, 1)
+        other(g, 1)
+        self.assertEqual(g.links[KEY], (3, 3, 1))
+        other(g, 1)
+        self.assertEqual(g.links[KEY], (2, 3, 0))
+        self.assertEqual(g.events[-1].faded, ((("N", "*"), 2),))
+        other(g, 4)
+        self.assertNotIn(KEY, g.links)
+        self.assertEqual(feed(g, 1), [("S", 1, 1)])   # lean went too
+
+    def test_one_meeting_restores_a_little_faded_link(self):
+        g = two_subjects(fade=1)
+        feed(g, 1, 1)
+        other(g, 1)                 # strength 1, under the 2 needed
+        self.assertEqual(feed(g, 0), [("W", 2, 2)])
+        other(g, 2)
+        self.assertNotIn(KEY, g.links)
+
+    def test_use_restarts_the_fade_count(self):
+        g = two_subjects(fade=3)
+        feed(g, 1)
+        for _ in range(5):
+            other(g, 2)
+            feed(g, 1)
+        self.assertEqual(g.links[KEY][0], 6)
+
+    def test_quiet_and_no_fade_keep_a_link(self):
+        g = two_subjects(fade=1)
+        feed(g, 1, 1)
+        for _ in range(50):
+            g.step()                # time alone does nothing
+        self.assertEqual(g.links[KEY], (2, 2, 0))
+        g = two_subjects(fade=0)
+        feed(g, 1, 1)
+        other(g, 50)
+        self.assertEqual(g.links[KEY], (2, 2, 0))
 
     def test_each_order_learns_on_its_own(self):
         g = Grid(1, 1)
@@ -47,21 +108,22 @@ class LinkTests(unittest.TestCase):
             for side in (first, second):
                 g.inject((0, 0), side, 1)
                 g.run()
-        self.assertEqual(g.scores, {((0, 0), ("NW", "*")): 2,
-                                    ((0, 0), ("WN", "*")): 1})
+        self.assertEqual(g.links, {((0, 0), ("NW", "*")): (2, 2, 0),
+                                   ((0, 0), ("WN", "*")): (1, 1, 0)})
 
     def test_reset_keeps_or_forgets(self):
         s = Session(1, 1)
-        s.set_rule((0, 0), "cell", {"port": "N", "out": "opposite", "link": "2"})
+        s.set_rule((0, 0), "cell", {"port": "N", "out": "opposite", "link": "2",
+                                    "fade": "4"})
         s.queue("N0", [1, 1])
         s.run()
-        key = ((0, 0), ("N", "*"))
         s.reset()
-        self.assertEqual(s.grid.scores[key], 2)
+        self.assertEqual(s.grid.links[KEY], (2, 2, 0))
         s.resize(2, 2, "path")
-        self.assertEqual(s.grid.scores[key], 2)
+        self.assertEqual(s.grid.links[KEY], (2, 2, 0))
+        self.assertEqual(s.grid.rules[(0, 0)][("N", "*")].fade, 4)
         s.forget()
-        self.assertEqual(s.grid.scores, {})
+        self.assertEqual(s.grid.links, {})
 
     def test_changing_a_rule_starts_it_fresh(self):
         s = Session(1, 1)
@@ -71,9 +133,9 @@ class LinkTests(unittest.TestCase):
             s.set_rule((0, 0), "cell", rule)
             s.queue("N0", [1])
             s.run()
-            self.assertTrue(s.grid.scores)
+            self.assertTrue(s.grid.links)
             change()
-            self.assertEqual(s.grid.scores, {})
+            self.assertEqual(s.grid.links, {})
 
     def test_what_was_learned_is_saved(self):
         s = Session()
@@ -86,10 +148,25 @@ class LinkTests(unittest.TestCase):
         t = Session()
         t.load(json.loads(json.dumps(s.save())))
         self.assertEqual(t.save(), s.save())
-        self.assertEqual(max(t.grid.scores.values()), 4)
+        self.assertEqual(max(t.grid.links.values()), (4, 4, 0))
+
+    def test_the_example_has_two_subjects_that_fade_each_other(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        key = ((1, 1), ("NW", "*"))
+        s.queue("N1", [9] * 3)
+        s.queue("W1", [4] * 3)
+        s.run()
+        self.assertEqual(s.grid.links[key], (3, 3, 0))
+        s.queue("S1", [2] * 6)
+        s.queue("E1", [7] * 6)
+        s.run()
+        self.assertEqual(s.grid.links[key][:2], (1, 3))
+        self.assertTrue(any("link fades to 2" in line for line in s.state()["log"]))
 
     def test_bad_settings_refused(self):
-        for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True}):
+        for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True},
+                   {"link": 2, "fade": 16}, {"fade": 2}):
             with self.assertRaises(ValueError):
                 Grid(1, 1).set_rule((0, 0), "N", **kw)
 

@@ -281,3 +281,25 @@ turns at an adjustable threshold, no locking, no fading.
 - Reset keeps scores, "Forget links" clears them, saved setups include them.
 - Open: should meeting alone strengthen a link; lock at full strength; fade when
   unused.
+
+## 2026-12-08, links get strength and fading (simulator only)
+
+For use as context processing, one score was not enough: a pair that met often
+with results both ways looked unknown. Each link now holds two numbers. This
+replaces the single score and threshold above.
+
+- Strength (0 to 7): up one on every use of the entry, whatever the result,
+  including zero or blocked.
+- Lean (-8 to +7): up or down with the sign of the result.
+- Below the strength needed, outputs go straight. From there up, the sign of the
+  lean turns them (a lean of 0 goes straight).
+- Fading: a link loses one strength each time its cell has run F other entries
+  since it was last used. Elapsed ticks do not count. At 0 it is forgotten, lean
+  included. F = 0 never fades. No locking; a fixed rule does "always C".
+- "Other entries" includes the reverse order of the same two sides, as that is a
+  separate entry. Pairs with no rule do not count.
+- Everything is local to one cell. Saved scores from the first version are not
+  carried over.
+- Open: whether the strength needed and F feel right (3 and 3 in the example);
+  hardware cost, not yet measured.
+

@@ -29,11 +29,17 @@ single, two for a pair, so N then W sends to S and E). With turn=True the
 result, read as a signed byte, rotates those outputs one step: positive
 clockwise, negative anticlockwise, zero not at all.
 
-Weighted link (link=T, 1 to 7, instead of turn): the entry keeps a score, -8 to
-+7. Each result adds one if positive, takes one if negative, and leaves it if
-zero. The SCORE then steers: at +T or above the outputs turn clockwise, at -T or
-below anticlockwise, otherwise not at all. The score is updated first. Nothing
-fades or locks. reset() forgets scores unless keep_links=True.
+Weighted link (link=T, 1 to 7, instead of turn): each entry keeps two numbers.
+  strength  0 to 7: how related the inputs are now. Up one every time the entry
+            is used, whatever the result.
+  lean      -8 to +7: which way. Up one for a positive result, down one for a
+            negative one, unchanged for zero or a blocked result.
+While strength is under T the outputs go straight. From T up, the lean steers:
+above zero clockwise, below zero anticlockwise. Both are updated first.
+Fading (fade=F, 1 to 15; 0 = never): a link loses one strength for every F times
+the same cell runs OTHER entries since this one was last used. Time alone does
+nothing. At strength 0 the link is forgotten, lean included. Nothing locks.
+reset() forgets links unless keep_links=True.
 
 Modes (set for the whole grid):
   none   rules see the arrival port only
@@ -50,7 +56,9 @@ from dataclasses import dataclass
 PORTS = ("N", "E", "S", "W")
 START = "-"   # no history: injected from outside, or first arrival at a cell
 ANY = "*"     # rule matches any history
-SCORE_MIN, SCORE_MAX = -8, 7
+LEAN_MIN, LEAN_MAX = -8, 7
+STRENGTH_MAX = 7
+FADE_MAX = 15
 MODES = ("none", "path", "state")
 
 STEP = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
@@ -76,7 +84,8 @@ class Rule:
     mark: str = "own"  # history put on outgoing packets: "own" or "keep"
     swap: bool = False  # pair rules: compute "second op first"
     turn: bool = False  # rotate the outputs by the sign of the result
-    link: int = 0  # 1 to 7: steer by a learned score with this threshold
+    link: int = 0  # 1 to 7: learn a link; it steers once this strong
+    fade: int = 0  # 1 to 15: lose strength per this many other firings here
 
 
 def sign(byte):
@@ -84,18 +93,19 @@ def sign(byte):
     return 0 if byte == 0 else 1 if byte < 128 else -1
 
 
-def turning(rule, result, score):
+def turning(rule, result, link=(0, 0)):
     """Steps clockwise (-1, 0 or 1) for a rule's outputs."""
     if rule.link:
-        return 1 if score >= rule.link else -1 if score <= -rule.link else 0
+        strength, lean = link[0], link[1]
+        return (lean > 0) - (lean < 0) if strength >= rule.link else 0
     return sign(result) if rule.turn else 0
 
 
-def outputs(rule, inputs, result, score=0):
+def outputs(rule, inputs, result, link=(0, 0)):
     """The sides a rule sends to, given the input side(s) and the result."""
     sides = ([OPPOSITE[p] for p in inputs] if rule.out == "opposite"
              else list(rule.out))
-    step = turning(rule, result, score)
+    step = turning(rule, result, link)
     if step:
         sides = [PORTS[(PORTS.index(p) + step) % 4] for p in sides]  # NESW = clockwise
     return tuple(sides)
@@ -116,7 +126,8 @@ class Event:
     first: object = None  # the queued value used up by this arrival
     first_port: str = ""  # and the side it came from
     sent: tuple = ()  # the sides the result actually went to
-    score: object = None  # (before, after) if the rule has a weighted link
+    link: object = None  # ((strength, lean) before, after) for a linked rule
+    faded: tuple = ()  # (entry, strength now) for links that lost strength
 
 
 class Grid:
@@ -128,13 +139,13 @@ class Grid:
         self.width, self.height, self.mode = width, height, mode
         self.depth = depth  # queue length on paired sides
         self.rules = {}  # (x, y) -> {(port, history): Rule}
-        self.scores = {}  # (cell, (port, history)) -> learned score
+        self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
         self.reset()
 
     def reset(self, keep_links=False):
         """Clear all run-time state. Rules are kept."""
         if not keep_links:
-            self.scores = {}
+            self.links = {}
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
@@ -146,7 +157,8 @@ class Grid:
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None, mark="own", swap=False, turn=False, link=0):
+                 store=None, mark="own", swap=False, turn=False, link=0,
+                 fade=0):
         self._check_cell(cell)
         pair = len(port) == 2
         if pair:
@@ -171,16 +183,20 @@ class Grid:
             raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
-        if not (isinstance(link, int) and 0 <= link <= SCORE_MAX):
-            raise ValueError(f"link threshold must be 1 to {SCORE_MAX}, or 0")
+        if not (isinstance(link, int) and 0 <= link <= STRENGTH_MAX):
+            raise ValueError(f"link strength needed must be 1 to {STRENGTH_MAX}, or 0")
+        if not (isinstance(fade, int) and 0 <= fade <= FADE_MAX):
+            raise ValueError(f"fade must be 1 to {FADE_MAX}, or 0 for never")
+        if fade and not link:
+            raise ValueError("only a link can fade")
         if link and turn:
             raise ValueError("steer by the value or by the link, not both")
         for other, _ in self.rules.get(cell, {}):
             if (len(other) == 2) != pair and set(other) & set(port):
                 raise ValueError(f"cell {cell}: a side cannot be both one-input and paired")
         self.rules.setdefault(cell, {})[(port, history)] = Rule(
-            op, k, out, store, mark, bool(swap), bool(turn), link)
-        self.scores.pop((cell, (port, history)), None)  # a new rule starts fresh
+            op, k, out, store, mark, bool(swap), bool(turn), link, fade)
+        self.links.pop((cell, (port, history)), None)  # a new rule starts fresh
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -219,7 +235,7 @@ class Grid:
         table = self.rules.get(cell, {})
         held = self.held.get(cell, 0)
         result, note, first, first_port, rule = None, "", None, "", None
-        sent, score = (), None
+        sent, change, faded = (), None, ()
         partners = {p for key, _ in table if len(key) == 2 and port in key
                     for p in key if p != port}
         if partners:
@@ -254,13 +270,17 @@ class Grid:
                 result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
                 result &= 0xFF
+            now = (0, 0)
+            if rule.link:   # meeting counts even if the result is blocked
+                strength, lean, _ = self.links.get((cell, key), (0, 0, 0))
+                now = (min(STRENGTH_MAX, strength + 1),
+                       max(LEAN_MIN, min(LEAN_MAX, lean + (
+                           0 if result is None else sign(result)))))
+                self.links[(cell, key)] = now + (0,)
+                change = ((strength, lean), now)
+            faded = self._fade(cell, key, table)
+            if result is not None:
                 inputs = (first_port, port) if note == "joins" else (port,)
-                now = 0
-                if rule.link:
-                    before = self.scores.get((cell, key), 0)
-                    now = max(SCORE_MIN, min(SCORE_MAX, before + sign(result)))
-                    self.scores[(cell, key)] = now
-                    score = (before, now)
                 sent = outputs(rule, inputs, result, now)
                 for out in sent:
                     marked = port if rule.mark == "own" else packet_history
@@ -271,7 +291,24 @@ class Grid:
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
                   held, self.held.get(cell, 0), note, first, first_port, sent,
-                  score))
+                  change, faded))
+
+    def _fade(self, cell, used, table):
+        """Entry `used` just ran: the cell's other links have been passed over."""
+        faded = []
+        for key, rule in table.items():
+            if key == used or not rule.fade or (cell, key) not in self.links:
+                continue
+            strength, lean, missed = self.links[(cell, key)]
+            missed += 1
+            if missed >= rule.fade:
+                strength, missed = strength - 1, 0
+                faded.append((key, strength))
+            if strength:
+                self.links[(cell, key)] = (strength, lean, missed)
+            else:
+                del self.links[(cell, key)]
+        return tuple(faded)
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

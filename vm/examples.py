@@ -2,10 +2,10 @@
 
 
 def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own",
-          swap=False, turn=False, link=0):
+          swap=False, turn=False, link=0, fade=0):
     return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
             "out": out if out == "opposite" else list(out), "store": store,
-            "mark": mark, "swap": swap, "turn": turn, "link": link}
+            "mark": mark, "swap": swap, "turn": turn, "link": link, "fade": fade}
 
 
 def _setup(rules, mode="path"):
@@ -91,12 +91,17 @@ TURN_BY_SIGN = _setup(_WIRES + [
     _rule(1, 1, "WN", "opposite", op="sub", swap=True, turn=True),
 ])
 
-# As "turn by sign", but cell 1,1 learns. Send several into N1 and the same
-# number into W1. The answer goes straight (S1, E1) until the link's score
-# reaches +3 or -3, then turns. Reset keeps what was learned; Forget links wipes it.
+# As "turn by sign", but cell 1,1 learns, about two separate pairs of sides.
+#   subject one: N1 and W1 (N minus W)
+#   subject two: S1 and E1 (E minus S)
+# An answer goes straight until its link has met 3 times, then the lean turns it.
+# Each link loses strength for every 3 times the cell is busy with another one.
+# Reset keeps what was learned; Forget links wipes it.
 LEARNING_LINK = _setup(_WIRES + [
-    _rule(1, 1, "NW", "opposite", op="sub", link=3),
-    _rule(1, 1, "WN", "opposite", op="sub", swap=True, link=3),
+    _rule(1, 1, "NW", "opposite", op="sub", link=3, fade=3),
+    _rule(1, 1, "WN", "opposite", op="sub", swap=True, link=3, fade=3),
+    _rule(1, 1, "ES", "opposite", op="sub", link=3, fade=3),
+    _rule(1, 1, "SE", "opposite", op="sub", swap=True, link=3, fade=3),
 ])
 
 EXAMPLES = {"learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,

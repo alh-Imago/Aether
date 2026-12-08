@@ -1,7 +1,7 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
-from sim.grid import turning, SCORE_MIN, SCORE_MAX
+from sim.grid import turning, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
@@ -29,17 +29,18 @@ class Session:
 
     def resize(self, width, height, mode, depth=None):
         """New size or mode, keeping the rules that still make sense."""
-        old, learned = self.grid.rules, self.grid.scores
+        old, learned = self.grid.rules, self.grid.links
         self.new(width, height, mode, depth)
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
                 try:
                     self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
-                                       r.store, r.mark, r.swap, r.turn, r.link)
+                                       r.store, r.mark, r.swap, r.turn, r.link,
+                                       r.fade)
                     key = (cell, (port, history))
                     if key in learned:
-                        self.grid.scores[key] = learned[key]
+                        self.grid.links[key] = learned[key]
                 except ValueError:
                     dropped += 1
         return dropped
@@ -52,8 +53,8 @@ class Session:
         self.seen_outputs = 0
 
     def forget(self):
-        """Set every learned score back to 0."""
-        self.grid.scores = {}
+        """Forget every learned link."""
+        self.grid.links = {}
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -87,11 +88,12 @@ class Session:
         if store not in (None, "in", "out"):
             store = _byte(store)
         link = _number(rule.get("link", 0))
+        fade = _number(rule.get("fade", 0)) if link else 0
         ports = {"*": PORTS, "**": PAIRS}.get(rule["port"], (rule["port"],))
         self.grid._check_cell(tuple(cell))
         args = [(port, rule.get("history", ANY), rule.get("op", "pass"), k,
                  rule.get("out", ()), store, rule.get("mark", "own"),
-                 bool(rule.get("swap", False)), bool(rule.get("turn", False)), link)
+                 bool(rule.get("swap", False)), bool(rule.get("turn", False)), link, fade)
                 for port in ports]
         scratch = Grid(1, 1, self.grid.mode)
         for a in args:
@@ -104,7 +106,7 @@ class Session:
             for key in [key for key in table
                         if (len(key[0]) == 2) != pair and sides & set(key[0])]:
                 del table[key]
-                self.grid.scores.pop((target, key), None)
+                self.grid.links.pop((target, key), None)
                 removed += 1
             for a in args:
                 self.grid.set_rule(target, *a)
@@ -115,7 +117,7 @@ class Session:
         for target in self._targets(cell, scope):
             table = self.grid.rules.get(target, {})
             table.pop((port, history), None)
-            self.grid.scores.pop((target, (port, history)), None)
+            self.grid.links.pop((target, (port, history)), None)
             if not table:
                 self.grid.rules.pop(target, None)
             self.grid.waiting.pop(target, None)
@@ -125,8 +127,8 @@ class Session:
         table = dict(self.grid.rules.get(tuple(cell), {}))
         for target in self._targets(cell, scope):
             if target != tuple(cell):   # copies learn for themselves
-                for key in [k for k in self.grid.scores if k[0] == target]:
-                    del self.grid.scores[key]
+                for key in [k for k in self.grid.links if k[0] == target]:
+                    del self.grid.links[key]
             if table:
                 self.grid.rules[target] = dict(table)
             else:
@@ -223,15 +225,17 @@ class Session:
         rules = []
         for (x, y), table in sorted(self.grid.rules.items()):
             for (port, history), r in sorted(table.items()):
-                score = self.grid.scores.get(((x, y), (port, history)), 0)
+                learned = self.grid.links.get(((x, y), (port, history)), (0, 0, 0))
+                strength, lean, missed = learned
                 rules.append({
                     "x": x, "y": y, "port": port, "history": history,
                     "op": r.op, "k": r.k,
                     "out": r.out if r.out == "opposite" else list(r.out),
                     "store": r.store, "mark": r.mark, "swap": r.swap,
-                    "turn": r.turn, "link": r.link, "score": score,
-                    # which way a linked rule leans now: -1, 0 or 1
-                    "lean": turning(r, 0, score) if r.link else 0})
+                    "turn": r.turn, "link": r.link, "fade": r.fade,
+                    "strength": strength, "lean": lean, "missed": missed,
+                    # which way a linked rule turns its outputs now: -1, 0 or 1
+                    "way": turning(r, 0, learned) if r.link else 0})
         return rules
 
     # ---- files ------------------------------------------------------------------
@@ -250,12 +254,15 @@ class Session:
             fresh.grid.set_rule(   # strict: a clash is an error
                 (r["x"], r["y"]), r["port"], r["history"], r["op"], r["k"],
                 r["out"], r["store"], r["mark"], r.get("swap", False),
-                r.get("turn", False), r.get("link", 0))
-            score = _number(r.get("score", 0))
-            if not SCORE_MIN <= score <= SCORE_MAX:
-                raise ValueError(f"score {score} is out of range")
-            if score:
-                fresh.grid.scores[((r["x"], r["y"]), (r["port"], r["history"]))] = score
+                r.get("turn", False), r.get("link", 0), r.get("fade", 0))
+            strength, lean, missed = (_number(r.get(name, 0))
+                                      for name in ("strength", "lean", "missed"))
+            if not (0 <= strength <= STRENGTH_MAX and LEAN_MIN <= lean <= LEAN_MAX
+                    and 0 <= missed <= FADE_MAX):
+                raise ValueError("a learned link in the file is out of range")
+            if strength and r.get("link"):
+                key = ((r["x"], r["y"]), (r["port"], r["history"]))
+                fresh.grid.links[key] = (strength, lean, missed)
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 
@@ -313,11 +320,10 @@ def _describe(e):
         text += ", blocked"
     elif e.sent:
         text += f" -> {e.result} to {' '.join(e.sent)}"
-        if e.score:
-            before, now = e.score
-            step = turning(e.rule, e.result, now)
+        if e.link:
+            step = turning(e.rule, e.result, e.link[1])
             way = {1: "turned clockwise", 0: "straight", -1: "turned anticlockwise"}[step]
-            text += f" (link score {before:+} -> {now:+}, {way})"
+            text += f" ({_link_change(e.link)}, {way})"
         elif e.rule.turn:
             way = ("straight, zero" if e.result == 0 else
                    "turned clockwise, positive" if e.result < 128 else
@@ -325,9 +331,20 @@ def _describe(e):
             text += f" ({way})"
     else:
         text += f" = {e.result}, not sent"
+    if e.link and (e.result is None or not e.sent):
+        text += f" ({_link_change(e.link)})"
+    for (port, _), strength in e.faded:
+        name = f"{port[0]} then {port[1]}" if len(port) == 2 else f"{port} alone"
+        text += f", {name} link fades to " + (str(strength) if strength else "nothing")
     if e.held_after != e.held_before:
         text += f", held {e.held_before} -> {e.held_after}"
     return text
+
+
+def _link_change(change):
+    (strength, lean), (new_strength, new_lean) = change
+    return (f"link strength {strength} -> {new_strength}, "
+            f"lean {lean:+} -> {new_lean:+}")
 
 
 __all__ = ["Session", "PORTS", "MODES"]

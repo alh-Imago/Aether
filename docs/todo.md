@@ -13,8 +13,10 @@ Next
 - [x] Pair rules and turn-by-sign in the hardware cell; cost measured (2026-12-08).
 - [x] Run the pair board on Alan's Tang (2026-12-08, all pass).
 - [x] Weighted links, first rules, in simulator and front end (2026-12-08).
-- [ ] Links: strengthen on meeting alone? lock? fade? (Alan to try first)
-- [ ] Weighted links in hardware; measure cost.
+- [x] Links: strength from meeting, fading, no lock, per cell (simulator).
+- [ ] Links: tune the strength needed and fade rate by trying them.
+- [ ] A larger model: relating things that arrive at different cells.
+- [ ] Weighted links in hardware (Kintex available); measure cost.
 - [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.
