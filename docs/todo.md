@@ -18,3 +18,7 @@ Later
 - [ ] 8-way links (history then needs 4 bits).
 - [ ] Deadlock when cells send into each other in a ring.
 - [ ] Simulate a whole grid with random rules against the Python simulator.
+- [ ] Second link: ESP32 to the Tang over SPI, as a real input source. Wiring
+      and notes are on the Imago-Unicell `Hex-N` branch,
+      `docs/hex-n/LINK_TEST_v1.md` (CS 73, SCLK 74, MOSI 75, MISO 76,
+      READY 77).
