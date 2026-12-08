@@ -65,17 +65,35 @@ class Session:
         raise ValueError("scope must be cell, row, column or all")
 
     def set_rule(self, cell, scope, rule):
+        """Set a rule; port "*" means all four sides.
+
+        A cell is one-input or two-input, so rules of the other kind are removed
+        from it first. Returns how many were removed.
+        """
         k = rule.get("k", 0)
         store = rule.get("store")
         k = k if k == "held" else _byte(k)
         if store not in (None, "in", "out"):
             store = _byte(store)
+        wait = bool(rule.get("wait", False))
+        ports = PORTS if rule["port"] == "*" else (rule["port"],)
         self.grid._check_cell(tuple(cell))
+        args = [(port, rule.get("history", ANY), rule.get("op", "pass"), k,
+                 tuple(rule.get("out", ())), store, rule.get("mark", "own"), wait)
+                for port in ports]
+        scratch = Grid(1, 1, self.grid.mode)
+        for a in args:
+            scratch.set_rule((0, 0), *a)   # refuse a bad rule before removing any
+        removed = 0
         for target in self._targets(cell, scope):
-            self.grid.set_rule(
-                target, rule["port"], rule.get("history", ANY),
-                rule.get("op", "pass"), k, tuple(rule.get("out", ())),
-                store, rule.get("mark", "own"), rule.get("wait", False))
+            table = self.grid.rules.get(target, {})
+            for key in [key for key, r in table.items() if r.wait != wait]:
+                del table[key]
+                removed += 1
+                self.grid.waiting.pop(target, None)
+            for a in args:
+                self.grid.set_rule(target, *a)
+        return removed
 
     def delete_rule(self, cell, scope, port, history):
         for target in self._targets(cell, scope):
@@ -195,7 +213,9 @@ class Session:
         fresh = Session(data["width"], data["height"], data["mode"],
                         data.get("depth", 16))
         for r in data["rules"]:
-            fresh.set_rule((r["x"], r["y"]), "cell", r)
+            fresh.grid.set_rule(   # strict: a mixed cell is an error
+                (r["x"], r["y"]), r["port"], r["history"], r["op"], r["k"],
+                tuple(r["out"]), r["store"], r["mark"], r.get("wait", False))
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 

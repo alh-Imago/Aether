@@ -19,7 +19,10 @@ PAGE = Path(__file__).with_name("index.html")
 def act(session, path, body):
     """Apply one request. Returns an optional note for the user."""
     if path == "/rule":
-        session.set_rule(body["cell"], body["scope"], body["rule"])
+        removed = session.set_rule(body["cell"], body["scope"], body["rule"])
+        if removed:
+            return (f"a cell is one-input or two-input: removed {removed} "
+                    "rule(s) of the other kind")
     elif path == "/delete":
         session.delete_rule(body["cell"], body["scope"], body["port"],
                             body["history"])

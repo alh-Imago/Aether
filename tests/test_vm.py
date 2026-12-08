@@ -19,7 +19,7 @@ class SessionTests(unittest.TestCase):
         return [v for _, v in s.outputs.get(edge, [])]
 
     def test_two_inputs_order_changes_the_answer(self):
-        s = self.load("two inputs")
+        s = self.load("held value (can run with 0)")
         s.queue("N1", [10])
         s.run()
         s.queue("W1", [5])
@@ -76,7 +76,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(s.resize(2, 1, "none"), 1)   # the cell now off the grid
 
     def test_save_and_load(self):
-        s = self.load("two inputs")
+        s = self.load("held value (can run with 0)")
         t = Session()
         t.load(json.loads(json.dumps(s.save())))
         self.assertEqual(t.save(), s.save())

@@ -39,13 +39,6 @@ class WaitTests(unittest.TestCase):
         self.assertEqual(feed(join("sub"), ("N", 10), ("W", 5)), [5])
         self.assertEqual(feed(join("sub"), ("W", 5), ("N", 10)), [251])  # -5
 
-    def test_side_without_wait_acts_at_once(self):
-        g = Grid(1, 1)
-        g.set_rule((0, 0), "N", out=("E",), wait=True)
-        g.set_rule((0, 0), "W", out=("E",))
-        self.assertEqual(feed(g, ("N", 10), ("W", 5)), [5])
-        self.assertEqual(queued(g), ("N", [10]))
-
     def test_queue_pairs_oldest_first(self):
         g = join("sub")
         out = feed(g, ("N", 10), ("N", 20), ("N", 30), ("W", 1), ("W", 2), ("W", 3))
@@ -114,6 +107,37 @@ class WaitTests(unittest.TestCase):
             del rule["wait"]   # files saved before the setting existed
         t.load(old)
         self.assertFalse(any(r["wait"] for r in t.rule_list()))
+
+    def test_a_cell_cannot_be_half_two_input(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "N", out=("E",), wait=True)
+        with self.assertRaises(ValueError):
+            g.set_rule((0, 0), "W", out=("E",))
+
+    def test_any_side_makes_the_whole_cell_wait(self):
+        for first, second in (("N", "S"), ("E", "W"), ("S", "E")):
+            s = Session(1, 1)
+            s.set_rule((0, 0), "cell", {"port": "*", "op": "add", "wait": True,
+                                        "out": ["E"]})
+            s.queue(f"{first}0", [10])
+            s.run()
+            self.assertEqual(s.outputs, {})   # never runs against 0
+            s.queue(f"{second}0", [5])
+            s.run()
+            self.assertEqual([v for _, v in s.outputs["E0"]], [15])
+
+    def test_changing_kind_replaces_the_other_rules(self):
+        s = Session()
+        plain = {"port": "N", "out": ["E"]}
+        both = {"port": "*", "op": "sub", "wait": True, "out": ["E"]}
+        s.set_rule((0, 0), "cell", plain)
+        self.assertEqual(s.set_rule((0, 0), "cell", both), 1)
+        self.assertEqual(len(s.rule_list()), 4)
+        with self.assertRaises(ValueError):   # a bad rule removes nothing
+            s.set_rule((0, 0), "cell", dict(plain, op="nope"))
+        self.assertEqual(len(s.rule_list()), 4)
+        self.assertEqual(s.set_rule((0, 0), "cell", plain), 4)
+        self.assertEqual(len(s.rule_list()), 1)
 
 
 if __name__ == "__main__":

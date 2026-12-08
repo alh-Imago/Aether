@@ -176,3 +176,10 @@ set per grid), separate from the held byte. A partner takes the oldest.
   next becomes the left-hand value, so the sign of a subtract can follow timing.
 - Full queue: the newest arrival is dropped and counted. Making the sender wait
   needs backpressure, which the simulator does not model.
+
+## 2026-12-08, two-input is a property of the cell
+
+Alan: if a cell's job takes two inputs it must always wait, or it runs against 0.
+A cell is now one-input or two-input, never a mix, and a two-input rule set on
+"any side" makes every side wait. The older "held value" example is renamed: it
+is not a two-input cell and can run against 0.

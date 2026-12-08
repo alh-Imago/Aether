@@ -90,7 +90,7 @@
       <div class="row"><span>do</span><select id="op"></select>
         <input id="k" value="0" size="5" title="a number 0-255, or the word held"></div>
       <div class="row"><span>two inputs</span>
-        <label><input type="checkbox" id="wait">wait for a partner from another side</label></div>
+        <label><input type="checkbox" id="wait">two-input cell: always wait for both</label></div>
       <div class="row"><span>send to</span>
         <label><input type="checkbox" value="N" class="to">N</label>
         <label><input type="checkbox" value="E" class="to">E</label>
@@ -134,7 +134,7 @@ const num = v => $("signed").checked && v > 127 ? v - 256 : v;
 const options = (select, list) => list.forEach(([v,t]) => {
   const o = el("option", "", t); o.value = v; select.appendChild(o);
 });
-options($("port"), PORTS.map(p => [p,p]));
+options($("port"), [...PORTS.map(p => [p,p]), ["*","any side"]]);
 options($("history"), [["*","any"], ...PORTS.map(p => [p,p]), ["-","none"]]);
 options($("op"), ["pass","add","sub","and","or","xor","ge"].map(o => [o, o === "ge" ? "pass if >=" : o]));
 
@@ -304,7 +304,10 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
-$("wait").onchange = waitChanged;
+$("wait").onchange = () => {
+  if ($("wait").checked) $("port").value = "*";   // both inputs, whichever sides
+  waitChanged();
+};
 $("step").onclick = () => { stop(); call("/step", {}); };
 $("play").onclick = () => {
   if (timer !== null) return stop();

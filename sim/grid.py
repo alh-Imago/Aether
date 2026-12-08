@@ -10,6 +10,9 @@ Longer reach: a rule either writes its own history onto the packet it sends
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
 
+A cell is either one-input or two-input, never a mix: set_rule refuses it. A
+two-input cell never acts on a single value.
+
 Wait for partner (wait=True): an arrival with nothing to pair with joins the
 cell's queue (separate from the held byte) and nothing is sent. An arrival from
 a DIFFERENT port takes the OLDEST queued value and runs its own rule, feeding
@@ -112,6 +115,9 @@ class Grid:
             raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
+        if any(r.wait != bool(wait) for key, r in self.rules.get(cell, {}).items()
+               if key != (port, history)):
+            raise ValueError(f"cell {cell} cannot mix one-input and two-input rules")
         self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store, mark, bool(wait))
 
     def inject(self, cell, port, value):

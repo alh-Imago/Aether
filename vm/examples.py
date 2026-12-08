@@ -11,9 +11,9 @@ def _setup(rules, mode="path"):
     return {"width": 4, "height": 4, "mode": mode, "rules": rules}
 
 
-# Two inputs into one cell: the north value is kept, the west value is added to
-# it and sent on. Put numbers into N1 first, then W1.
-TWO_INPUT = _setup([
+# NOT a two-input cell: north is kept as the held byte, and west is added to
+# whatever is held, which is 0 if north has not arrived. N1 first, then W1.
+HELD_VALUE = _setup([
     _rule(0, 1, "W", ["E"]),
     _rule(1, 0, "N", ["S"]),
     _rule(1, 1, "N", store="in"),
@@ -65,5 +65,5 @@ PIPELINE = _setup([
     _rule(3, 1, "W", ["E"]),
 ])
 
-EXAMPLES = {"pipeline queue": PIPELINE, "wait for both": WAIT_FOR_BOTH, "two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
+EXAMPLES = {"pipeline queue": PIPELINE, "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}
