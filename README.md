@@ -3,7 +3,22 @@
 An experiment in event-driven computing: cells with local state, no central
 dispatcher, where the path data has taken can influence the result.
 
-**Status (2026-12-08):** starting point only. Nothing built yet.
+**Status (2026-12-08):** first simulator (option A: the history picks which
+stored operation runs). No hardware yet.
+
+## Layout and use
+
+| Folder | Holds |
+|---|---|
+| `sim/` | the simulator |
+| `tests/` | all tests |
+| `examples/` | small runnable demonstrations |
+| `docs/` | notes and findings |
+
+From the repo root (Python 3, nothing to install):
+
+    python3 -m unittest discover -s tests
+    python3 -m examples.two_routes
 
 ## Idea
 
@@ -36,7 +51,7 @@ The starting proposal came out of a conversation with an AI system
 
 - 4-way or 8-way links.
 - Serial links between cells: framing and "not ready" signalling.
-- What a cell does with the history.
+- What a cell does with the history beyond option A (see `docs/findings.md`).
 - Competing interpretations (a later stage) have no mechanism yet.
 
 ## Related work and caution
