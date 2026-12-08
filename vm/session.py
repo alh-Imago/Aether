@@ -1,5 +1,5 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
-from host.aether_host import cell_config
+from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
 
 MAX_SIDE = 12
@@ -168,7 +168,7 @@ class Session:
 
     # ---- views ------------------------------------------------------------------
     def board_check(self):
-        """Why this setup would not go on the match-cell board, if it would not."""
+        """Why this setup would not go on the pair-cell board, if it would not."""
         problems = []
         if self.grid.mode == "state":
             problems.append("the board has no 'state' mode")
@@ -176,7 +176,7 @@ class Session:
             problems.append("the board build is 4 x 4")
         for cell, table in sorted(self.grid.rules.items()):
             try:
-                cell_config(table)
+                pair_config(table)
             except ValueError as err:
                 problems.append(f"cell {cell[0]},{cell[1]}: {err}")
         return problems

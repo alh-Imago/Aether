@@ -98,7 +98,7 @@ class WaitTests(unittest.TestCase):
     def test_saved_files_and_board_check(self):
         s = Session()
         s.load(EXAMPLES["where and when"])
-        self.assertTrue(any("pair" in p for p in s.board_check()))
+        self.assertEqual(s.board_check(), [])
         t = Session()
         t.load(s.save())
         self.assertEqual(t.save(), s.save())

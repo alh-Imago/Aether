@@ -1,4 +1,6 @@
-// aether_board: a W x H grid of match cells (HIST=2) run from a UART.
+// aether_board: a W x H grid of cells run from a UART.
+// PAIR = 0: match cells (aether_cell, HIST=2). PAIR = 1: aether_pair_cell, with
+// where-and-when rules; identify then answers 'A' 'P' W H.
 //
 // Host to board (binary):
 //   'I'                       identify  -> 'A' 'E' W H
@@ -20,7 +22,8 @@
 // A command left half sent for GAP clocks is thrown away.
 module aether_board #(
     parameter W = 4, parameter H = 4, parameter DIV = 234,
-    parameter BUSY_BITS = 24, parameter GAP = 2700000
+    parameter BUSY_BITS = 24, parameter GAP = 2700000,
+    parameter PAIR = 0
 ) (
     input  wire       clk,
     input  wire       uart_rx,
@@ -87,7 +90,7 @@ module aether_board #(
     wire        grid_rst = !por_done || do_rst;
     wire [7:0]  cfg_cell = args[39:32];
     wire [5:0]  cfg_addr = args[29:24];
-    wire [19:0] cfg_data = args[19:0];
+    wire [21:0] cfg_data = args[21:0];
 
     // ---- injection: host packets (channel 0) and the two traffic sources ---
     reg        host_inj = 0;
@@ -175,14 +178,25 @@ module aether_board #(
     for (y = 0; y < H; y = y + 1) begin : row
         for (x = 0; x < W; x = x + 1) begin : col
             localparam C = y * W + x;
-            aether_cell #(.HIST(2)) u (
-                .clk(clk), .rst(grid_rst),
-                .cfg_we(do_cfg && cfg_cell == C),
-                .cfg_addr(cfg_addr), .cfg_data(cfg_data),
-                .in_valid(iv[C]), .in_ready(ir[C]),
-                .in_data(id[C]), .in_hist(ih[C]),
-                .out_valid(ov[C]), .out_ready(ordy[C]),
-                .out_data(od[C]), .out_hist(oh[C]));
+            if (PAIR) begin : g_pair
+                aether_pair_cell u (
+                    .clk(clk), .rst(grid_rst),
+                    .cfg_we(do_cfg && cfg_cell == C), .cfg_addr(cfg_addr),
+                    .in_valid(iv[C]), .in_ready(ir[C]),
+                    .in_data(id[C]), .in_hist(ih[C]),
+                    .out_valid(ov[C]), .out_ready(ordy[C]),
+                    .out_data(od[C]), .out_hist(oh[C]),
+                    .cfg_data(cfg_data));
+            end else begin : g_match
+                aether_cell #(.HIST(2)) u (
+                    .clk(clk), .rst(grid_rst),
+                    .cfg_we(do_cfg && cfg_cell == C), .cfg_addr(cfg_addr),
+                    .in_valid(iv[C]), .in_ready(ir[C]),
+                    .in_data(id[C]), .in_hist(ih[C]),
+                    .out_valid(ov[C]), .out_ready(ordy[C]),
+                    .out_data(od[C]), .out_hist(oh[C]),
+                    .cfg_data(cfg_data[19:0]));
+            end
             assign cell_busy[C] = |ov[C];
             for (p = 0; p < 4; p = p + 1) begin : inj_sel
                 assign here0[C][p] = valid0 && src_cell[0] == C && src_port[0] == p;
@@ -276,7 +290,7 @@ module aether_board #(
         end else if (rst_pending) begin
             buffer <= "r"; left <= 1; rst_pending <= 0;
         end else if (id_pending) begin
-            buffer <= {8'(H), 8'(W), "E", "A"}; left <= 5'd4; id_pending <= 0;
+            buffer <= {8'(H), 8'(W), PAIR ? 8'("P") : 8'("E"), 8'("A")}; left <= 5'd4; id_pending <= 0;
         end else if (stat_pending) begin
             // reversed here because the low byte goes first
             buffer <= {total[7:0], total[15:8], ok[1][7:0], ok[1][15:8],

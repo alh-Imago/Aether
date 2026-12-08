@@ -26,7 +26,7 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
     if rule.turn:
-        raise ValueError("the board cell cannot turn outputs by sign yet")
+        raise ValueError("the match cell cannot turn outputs by sign")
     if rule.out == "opposite":
         raise ValueError("resolve 'opposite' to a side first")
     k = rule.k
@@ -60,7 +60,7 @@ def cell_config(table):
     so it also catches histories the simulator would drop.
     """
     if any(len(port) > 1 for port, _ in table):
-        raise ValueError("the board cell has no pair rules yet")
+        raise ValueError("the match cell has no pair rules")
     table = {(port, h): (replace(r, out=(OPPOSITE[port],))
                          if r.out == "opposite" else r)
              for (port, h), r in table.items()}
@@ -82,14 +82,74 @@ def cell_config(table):
     return writes
 
 
-def load_frames(grid):
+def pair_groups(table):
+    """Which sides are paired and in which of the two groups, as one byte pair."""
+    pairs = [port for port, _ in table if len(port) == 2]
+    groups = []   # sets of sides joined by any pair rule
+    for pair in pairs:
+        joined = set(pair)
+        for group in [g for g in groups if g & joined]:
+            joined |= group
+            groups.remove(group)
+        groups.append(joined)
+    paired = group_bits = 0
+    for number, group in enumerate(sorted(groups, key=sorted)):
+        for a in group:
+            for b in group:
+                if a != b and a + b not in pairs and b + a not in pairs:
+                    raise ValueError(
+                        f"sides {a} and {b} share a partner but have no rule "
+                        "with each other: the board cannot tell which is older")
+            paired |= 1 << PORTS.index(a)
+            group_bits |= number << PORTS.index(a)
+    return paired | group_bits << 4
+
+
+def pair_word(rule, sides):
+    """A rule for the pair cell; `sides` are the input side(s) of its entry."""
+    out = (tuple(OPPOSITE[s] for s in sides) if rule.out == "opposite"
+           else rule.out)
+    word = rule_word(replace(rule, out=out, turn=False))
+    return word | rule.swap << 20 | rule.turn << 21
+
+
+def pair_config(table):
+    """{(port, history): Rule} -> [(address, word)] for a pair cell."""
+    pairing = pair_groups(table)
+    writes = []
+    for a, first in enumerate(PORTS):
+        for b, second in enumerate(PORTS):
+            if a != b:
+                rule = table.get((first + second, ANY))
+                writes.append((a << 2 | b,
+                               pair_word(rule, (first, second)) if rule else 0))
+    for p, port in enumerate(PORTS):
+        specific = sorted((CODES.index(h), r) for (q, h), r in table.items()
+                          if q == port and h != ANY)
+        default = table.get((port, ANY))
+        if len(specific) + (default is not None) > 2:
+            raise ValueError(f"side {port}: more history rules than the cell holds")
+        match, matched = 7, None
+        if specific:
+            match, matched = specific[0]
+            if len(specific) == 2:
+                default = specific[1][1]
+        writes.append((p << 2 | p, pair_word(default, port) if default else 0))
+        writes.append((16 + p, pair_word(matched, port) if matched
+                       else pair_word(default, port) if default else 0))
+        writes.append((32 | p, match))
+    writes.append((36, pairing))
+    return writes
+
+
+def load_frames(grid, config=cell_config):
     """Write every slot of every cell, used or not."""
     if grid.mode == "state" or grid.width > W or grid.height > H:
         raise ValueError("job does not fit the board")
     out = bytearray()
     for y in range(H):
         for x in range(W):
-            for addr, data in cell_config(grid.rules.get((x, y), {})):
+            for addr, data in config(grid.rules.get((x, y), {})):
                 out += bytes([ord("C"), y * W + x, addr]) + data.to_bytes(3, "big")
     return bytes(out)
 
@@ -179,14 +239,14 @@ def run_on_board(link, at, order, value=42):
     return outputs
 
 
-def run_jobs(link):
+def run_jobs(link, config=cell_config, kind=b"E"):
     link.write(b"I")
     reply = link.read(4)
-    if reply != bytes([ord("A"), ord("E"), W, H]):
+    if reply != b"A" + kind + bytes([W, H]):
         raise RuntimeError(f"not an Aether board: {reply!r}")
     failures = 0
     for name, grid, at in JOBS:
-        link.write(load_frames(grid))
+        link.write(load_frames(grid, config))
         results = {}
         ok = True
         for order in ("AB", "BA"):

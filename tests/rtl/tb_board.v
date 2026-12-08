@@ -2,11 +2,12 @@
 // Command file lines (hex): "0 byte" send it, "1 00" wait for 'q', 'b' or 'r'
 // as a reply tag, "2 00" wait for the four identify bytes, "3 00" pause.
 module tb;
+    parameter PAIR = 0;
     localparam DIV = 8;
     reg clk = 0; always #5 clk = ~clk;
     reg rx = 1;
     wire tx; wire [5:0] led_n;
-    aether_board #(.DIV(DIV), .BUSY_BITS(14), .GAP(2000)) dut (
+    aether_board #(.DIV(DIV), .BUSY_BITS(14), .GAP(2000), .PAIR(PAIR)) dut (
         .clk(clk), .uart_rx(rx), .uart_tx(tx), .led_n(led_n));
 
     wire [7:0] got; wire gotv;

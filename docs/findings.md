@@ -210,3 +210,38 @@ anticlockwise.
 - A pair sends two copies of the result, so a grid of such cells can multiply
   traffic.
 - Outputs only, not on the board yet.
+
+## 2026-12-08, where-and-when cells in hardware (not yet run on a board)
+
+`fpga/aether_pair_cell.v`, `fpga/build_tang.sh pair`, `host/pairs.py`.
+16-entry table plus 4 history entries, two 8-deep queues, opposite outputs,
+turn by sign. Checked: random cells against the simulator (iverilog), the board
+through its UART pins, and a few jobs on the synthesised gates.
+
+4 x 4 board, placed and routed here:
+
+| | First design | Pair cells |
+|---|---|---|
+| LUT4 (of 20736) | 4781 | 8174 |
+| ALU | 692 | 1012 |
+| DFF | 1092 | 1604 |
+| RAM16 (of 648) | 96 | 240 |
+| Fmax (needs 27) | 102 MHz | 59 MHz |
+
+One cell on its own, synthesis only:
+
+| Cell | LUT | ALU | DFF | RAM16 |
+|---|---|---|---|---|
+| Full pair cell | 308 | 30 | 55 | 15 |
+| without turn-by-sign | 294 | 30 | 55 | 14 |
+| without swap | 297 | 30 | 55 | 15 |
+| without history rules | 265 | 30 | 52 | 8 |
+| without pairs and queues | 165 | 16 | 23 | 13 |
+| First design's cell | 143 | 16 | 23 | 6 |
+
+- Pairs and queues are most of the growth (about 143 LUT a cell); history about
+  43 LUT and 7 RAM blocks; turn and swap about a dozen LUT each.
+- Speed in simulation: 3 clocks per pair flat out, about 9 million pairs a second
+  per cell at 27 MHz, none lost.
+- Two queues are enough because sides that pair with each other can never both
+  be waiting. The one shape that would need arrival times is refused.

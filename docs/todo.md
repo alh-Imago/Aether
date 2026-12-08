@@ -10,12 +10,14 @@ Next
 - [x] Wait-for-partner rule in simulator and front end (2026-12-08).
 - [x] Where and when: 4 single and 12 ordered-pair rules per cell (simulator).
 - [x] Opposite outputs and turn-by-sign, singles and pairs (simulator).
-- [ ] Pair rules and turn-by-sign in the hardware cell; measure LUT and RAM cost.
+- [x] Pair rules and turn-by-sign in the hardware cell; cost measured (2026-12-08).
+- [ ] Run the pair board on Alan's Tang.
+- [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.
 - [x] Queue for waiting arrivals, adjustable depth, in simulator and front end.
-- [ ] Full queue: dropped for now; should the sender wait instead?
-- [ ] Send a front-end setup to the board and compare.
+- [ ] Full queue: board makes the sender wait, simulator drops. Make them agree.
+- [x] Send a front-end setup to the board (host.pairs --setup).
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
       the outcome, and tuning by changing rules.
 - [ ] Fair turn-taking between ports, instead of fixed N-first priority?
