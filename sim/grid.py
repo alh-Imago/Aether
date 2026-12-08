@@ -1,4 +1,9 @@
-"""Aether simulator, option A: the history picks which stored operation runs.
+"""Aether simulator.
+
+Option A: the history picks which stored rule runs.
+Option B: each cell holds one byte (starts at 0). A rule can use it as its
+operand (k="held") and can overwrite it afterwards (store="in", "out" or a
+number).
 
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
@@ -36,8 +41,9 @@ OPS = {
 @dataclass(frozen=True)
 class Rule:
     op: str = "pass"
-    k: int = 0
+    k: object = 0  # a number, or "held"
     out: tuple = ()  # ports to send the result to
+    store: object = None  # None, "in", "out" or a number
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,8 @@ class Event:
     value: int
     rule: object  # Rule used, or None if no rule matched
     result: object  # value sent on, or None if nothing was sent
+    held_before: int = 0
+    held_after: int = 0
 
 
 class Grid:
@@ -63,19 +71,25 @@ class Grid:
         """Clear all run-time state. Rules are kept."""
         self.tick = 0
         self.last_port = {}
+        self.held = {}  # (x, y) -> byte
         self.pending = []  # (cell, port, packet_history, value)
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
 
-    def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=()):
+    def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
+                 store=None):
         self._check_cell(cell)
         if port not in PORTS or history not in PORTS + (START, ANY):
             raise ValueError("bad port or history")
         if op not in OPS or any(p not in PORTS for p in out):
             raise ValueError("bad op or output port")
+        if not (isinstance(k, int) or k == "held"):
+            raise ValueError("k must be a number or 'held'")
+        if not (store is None or isinstance(store, int) or store in ("in", "out")):
+            raise ValueError("store must be None, 'in', 'out' or a number")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
-        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out))
+        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store)
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -113,15 +127,20 @@ class Grid:
 
         table = self.rules.get(cell, {})
         rule = table.get((port, history)) or table.get((port, ANY))
+        held = self.held.get(cell, 0)
         result = None
         if rule:
-            result = OPS[rule.op](value, rule.k)
+            result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
                 result &= 0xFF
                 for out in rule.out:
                     self._send(cell, port, out, result)
+            new = {None: None, "in": value, "out": result}.get(rule.store, rule.store)
+            if new is not None:
+                self.held[cell] = new & 0xFF
         self.events.append(
-            Event(self.tick, cell, port, history, value, rule, result))
+            Event(self.tick, cell, port, history, value, rule, result,
+                  held, self.held.get(cell, 0)))
 
     def _send(self, cell, came_in_on, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

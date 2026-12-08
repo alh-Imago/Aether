@@ -13,3 +13,19 @@
 - A history field with four ports plus "none" fits in 3 bits. Eight ports plus
   "none" needs 4.
 - Not modelled: serial timing, backpressure.
+
+## 2026-12-08, held byte (option B)
+
+Order job: A and B send the same value; one cell must answer differently for
+A-then-B and B-then-A. See `sim/jobs.py`, run `python3 -m examples.order_job`.
+
+- A and B on a shared link: succeeds with path history plus a held byte. Fails
+  with no history, and with the cell remembering its own last arrival port.
+- Without history it also succeeds if B's traffic takes a separate route to a
+  different port. In this layout that costs 2 more cells and a longer path.
+- So the gain shown so far is that path history lets two flows share a link
+  and stay distinct. It is not something impossible without it.
+- Cost not yet counted: the history bits on every link and in every rule
+  lookup. Needs LUT figures from an FPGA build to compare fairly.
+- Only one step: if one more shared cell sits between B and C, the difference
+  is lost before it reaches C.

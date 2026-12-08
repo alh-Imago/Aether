@@ -3,8 +3,8 @@
 An experiment in event-driven computing: cells with local state, no central
 dispatcher, where the path data has taken can influence the result.
 
-**Status (2026-12-08):** first simulator (option A: the history picks which
-stored operation runs). No hardware yet.
+**Status (2026-12-08):** simulator with options A (the history picks which
+stored rule runs) and B (each cell holds one byte). No hardware yet.
 
 ## Layout and use
 
@@ -19,6 +19,7 @@ From the repo root (Python 3, nothing to install):
 
     python3 -m unittest discover -s tests
     python3 -m examples.two_routes
+    python3 -m examples.order_job
 
 ## Idea
 
