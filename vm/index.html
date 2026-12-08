@@ -22,6 +22,7 @@
   .cell { width:112px; height:112px; background:var(--cell); border:2px solid var(--line);
           border-radius:8px; position:relative; cursor:pointer; }
   .cell.has { border-color:#5d6b80; }
+  .cell.learns { border-color:#c58cff; border-width:3px; background:#2d2740; }
   .cell.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
   .cell.fired { background:#23483a; } .cell.dropped { background:#4a2a2e; }
   .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
@@ -29,6 +30,17 @@
   .mid b { color:var(--text); font-size:17px; }
   .mid .waits { color:var(--in); }
   .mid .full { color:var(--bad); }
+  .mid .lk { font:10px ui-monospace,monospace; line-height:1.15; }
+  .cell.learns .mid b { font-size:13px; line-height:1.1; }
+  .cell.learns .mid > span:first-child { line-height:1.1; font-size:10px; }
+  .up { color:var(--out); } .down { color:var(--bad); }
+  #linkpanel { margin-top:12px; max-width:720px; }
+  #hist { max-height:220px; overflow:auto; }
+  #hist table { width:100%; border-collapse:collapse; font:12px ui-monospace,monospace; }
+  #hist th { color:var(--dim); font-weight:400; text-align:left; position:sticky; top:0;
+             background:var(--panel); }
+  #hist td { border-top:1px solid var(--line); padding:2px 6px 2px 0; }
+  #hist tr.faded td { color:var(--dim); }
   .arrow { position:absolute; color:var(--accent); font-size:13px; }
   .arrow.N { top:1px; left:62%; } .arrow.S { bottom:1px; left:28%; }
   .arrow.E { right:3px; top:62%; } .arrow.W { left:3px; top:26%; }
@@ -89,7 +101,10 @@
   <button id="clear">Clear rules</button>
 </header>
 <main>
-  <div id="scroll"><div id="board"></div></div>
+  <div id="scroll"><div id="board"></div>
+    <div class="box" id="linkpanel" hidden><h2>What the links did (newest at the bottom)</h2>
+      <div id="hist"></div></div>
+  </div>
   <aside>
     <div id="msg"></div>
     <div class="box">
@@ -136,7 +151,7 @@
     <div class="box"><h2>Board check (4 x 4 Tang)</h2><div id="boardcheck" class="hint"></div></div>
     <div class="box"><h2>What happened</h2><div id="log"></div></div>
     <div class="hint">Type numbers (-128 to 255, spaces between) in the orange boxes round the edge, press
-      Send inputs, then Step or Play. One value per box goes in each tick. Green numbers are what
+      Send inputs, then Step or Play. The boxes empty once sent. A purple cell is one that learns. One value per box goes in each tick. Green numbers are what
       came out on that side. One hop per tick: this is not the board's clock timing.</div>
   </aside>
 </main>
@@ -307,7 +322,14 @@ function draw() {
     const mid = el("div", "mid");
     mid.appendChild(el("span", "", `${x},${y}`));
     mid.appendChild(el("b", "", num(held[x+","+y] ?? 0)));
-    mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
+    const linked = rules.filter(r => r.link);
+    if (linked.length) {   // a learning cell shows each link: strength / lean
+      c.classList.add("learns");
+      linked.slice(0, 4).forEach(r => mid.appendChild(el("span",
+        "lk" + (r.strength && r.lean ? (r.lean > 0 ? " up" : " down") : ""),
+        `${[...r.port].join(">")} ${r.strength}/${signedScore(r.lean)}`)));
+      if (linked.length > 4) mid.appendChild(el("span", "lk", `+${linked.length - 4} more`));
+    } else mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
     const held_up = S.waiting.filter(w => w[0] === x && w[1] === y);
     held_up.forEach(([, , side, q]) => {
       const full = q.length >= S.depth ? " full" : "";
@@ -347,8 +369,37 @@ function draw() {
       {cell:sel, scope:"cell", port:r.port, history:r.history}));
     row.append(text, del); list.appendChild(row);
   });
+  drawHistory();
   $("boardcheck").textContent = S.board.length ? S.board.join("; ") : "these rules fit the board";
   $("log").textContent = S.log.join("\n"); $("log").scrollTop = $("log").scrollHeight;
+}
+
+const entryName = e => e.length === 2 ? `${e[0]} then ${e[1]}` : `${e} alone`;
+const WAY = {1:"turned clockwise", 0:"straight", "-1":"turned anticlockwise"};
+
+// one line for each time a linked rule ran, or a link faded
+function drawHistory() {
+  $("linkpanel").hidden = !S.rules.some(r => r.link);
+  const box = $("hist"); box.textContent = "";
+  if (!S.history.length) { box.appendChild(el("div", "hint", "nothing yet")); return; }
+  const t = el("table"); box.appendChild(t);
+  const head = t.insertRow();
+  ["cell","met","values","answer","went","strength/lean"].forEach(h => head.appendChild(el("th", "", h)));
+  S.history.forEach(h => {
+    const row = t.insertRow();
+    const add = text => row.appendChild(el("td", "", text));
+    add(`${h.x},${h.y}`); add(entryName(h.entry));
+    if (h.faded !== undefined) {
+      row.className = "faded";
+      add(""); add(""); add("link faded"); add(h.faded ? `strength now ${h.faded}` : "forgotten");
+      return;
+    }
+    add(h.values.map(num).join(", "));
+    add(h.answer === null ? "blocked" : num(h.answer));
+    add(h.sent.length ? `${h.sent.join(" ")} (${WAY[h.way]})` : "not sent");
+    add(`${h.strength}/${signedScore(h.lean)}`);
+  });
+  box.scrollTop = box.scrollHeight;
 }
 
 function edit(r) {
@@ -385,7 +436,8 @@ async function send() {
     if (values.length) inputs[i.id.slice(3)] = values;
   });
   if (!Object.keys(inputs).length) { $("msg").textContent = "type a number in an edge box first"; return; }
-  await call("/send", {inputs});
+  if (await call("/send", {inputs}))   // empty the boxes once the values are taken
+    document.querySelectorAll(".edge input").forEach(i => i.value = "");
 }
 
 function stop() { clearTimeout(timer); timer = null; $("play").textContent = "Play"; }

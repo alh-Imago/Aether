@@ -8,6 +8,7 @@ MAX_DEPTH = 64
 PAIRS = tuple(a + b for a in PORTS for b in PORTS if a != b)
 LOG_KEPT = 200
 OUT_KEPT = 50
+HISTORY_KEPT = 100
 
 
 class Session:
@@ -25,6 +26,7 @@ class Session:
         if not 1 <= depth <= MAX_DEPTH:
             raise ValueError(f"queue depth must be 1 to {MAX_DEPTH}")
         self.grid = Grid(width, height, mode, depth)
+        self.history = []  # what the linked rules did; survives reset
         self.reset()
 
     def resize(self, width, height, mode, depth=None):
@@ -51,10 +53,12 @@ class Session:
         self.queues = {}   # edge name -> values still to go in
         self.outputs = {}  # edge name -> [[tick, value]]
         self.seen_outputs = 0
+        self.seen_events = 0
 
     def forget(self):
         """Forget every learned link."""
         self.grid.links = {}
+        self.history = []
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -175,6 +179,26 @@ class Session:
             window.append([tick, value])
             del window[:-OUT_KEPT]
         self.seen_outputs = len(self.grid.outputs)
+        for e in self.grid.events[self.seen_events:]:
+            self._remember(e)
+        self.seen_events = len(self.grid.events)
+        del self.history[:-HISTORY_KEPT]
+
+    def _remember(self, e):
+        """Note what a linked rule did, and any links that faded."""
+        x, y = e.cell
+        if e.link:
+            pair = e.note == "joins"
+            self.history.append({
+                "x": x, "y": y,
+                "entry": e.first_port + e.port if pair else e.port,
+                "values": [e.first, e.value] if pair else [e.value],
+                "answer": e.result, "sent": list(e.sent),
+                "way": turning(e.rule, e.result, e.link[1]),
+                "strength": e.link[1][0], "lean": e.link[1][1]})
+        for (port, _), strength in e.faded:
+            self.history.append({"x": x, "y": y, "entry": port,
+                                 "faded": strength})
 
     def run(self, max_ticks=1000):
         for _ in range(max_ticks):
@@ -219,6 +243,7 @@ class Session:
             "outputs": self.outputs,
             "log": [_describe(e) for e in g.events[-LOG_KEPT:]],
             "board": self.board_check(),
+            "history": self.history,
         }
 
     def rule_list(self):

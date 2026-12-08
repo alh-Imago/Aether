@@ -1,3 +1,5 @@
+import re
+from pathlib import Path
 import json
 import threading
 import unittest
@@ -132,6 +134,13 @@ class ServerTests(unittest.TestCase):
                 self.post(*args)
             self.assertEqual(caught.exception.code, code)
             caught.exception.close()
+
+
+class PageTests(unittest.TestCase):
+    def test_no_id_is_used_twice(self):
+        page = (Path(__file__).parent.parent / "vm" / "index.html").read_text()
+        ids = re.findall(r'\sid="([^"]+)"', page)
+        self.assertEqual(sorted(ids), sorted(set(ids)))
 
 
 if __name__ == "__main__":

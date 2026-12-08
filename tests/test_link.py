@@ -164,6 +164,24 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(s.grid.links[key][:2], (1, 3))
         self.assertTrue(any("link fades to 2" in line for line in s.state()["log"]))
 
+    def test_history_says_what_each_link_did_and_survives_reset(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.queue("N1", [9])
+        s.queue("W1", [4])
+        s.run()
+        s.reset()
+        self.assertEqual(s.state()["history"], [
+            {"x": 1, "y": 1, "entry": "NW", "values": [9, 4], "answer": 5,
+             "sent": ["S", "E"], "way": 0, "strength": 1, "lean": 1}])
+        s.queue("E1", [8] * 3)
+        s.queue("S1", [1] * 3)
+        s.run()
+        self.assertIn({"x": 1, "y": 1, "entry": "NW", "faded": 0},
+                      s.state()["history"])
+        s.forget()
+        self.assertEqual(s.state()["history"], [])
+
     def test_bad_settings_refused(self):
         for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True},
                    {"link": 2, "fade": 16}, {"fade": 2}):
