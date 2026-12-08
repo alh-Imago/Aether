@@ -11,7 +11,7 @@ Next
 - [x] Where and when: 4 single and 12 ordered-pair rules per cell (simulator).
 - [x] Opposite outputs and turn-by-sign, singles and pairs (simulator).
 - [x] Pair rules and turn-by-sign in the hardware cell; cost measured (2026-12-08).
-- [ ] Run the pair board on Alan's Tang.
+- [x] Run the pair board on Alan's Tang (2026-12-08, all pass).
 - [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.

@@ -211,7 +211,7 @@ anticlockwise.
   traffic.
 - Outputs only, not on the board yet.
 
-## 2026-12-08, where-and-when cells in hardware (not yet run on a board)
+## 2026-12-08, where-and-when cells in hardware (run on a board the same day, below)
 
 `fpga/aether_pair_cell.v`, `fpga/build_tang.sh pair`, `host/pairs.py`.
 16-entry table plus 4 history entries, two 8-deep queues, opposite outputs,
@@ -245,3 +245,22 @@ One cell on its own, synthesis only:
   per cell at 27 MHz, none lost.
 - Two queues are enough because sides that pair with each other can never both
   be waiting. The one shape that would need arrival times is refused.
+
+## 2026-12-08, pair board on Alan's Tang Nano 20K
+
+LUT4 8021 of 20736, ALU 1078, DFF 1605, RAM16 240 of 648, Fmax 65 MHz against 27
+needed. ALL PASS: 12 where-and-when and example jobs and the 5 order jobs match
+the simulator.
+
+One cell, 1000 pairs, two copies of each answer, all 2000 delivered:
+
+| Period per source | Clocks | Million pairs/s at 27 MHz |
+|---|---|---|
+| 16 | 15989 | 1.69 |
+| 6 | 5999 | 4.50 |
+| 4 | 4001 | 6.75 |
+| 3 | 3002 | 8.99 |
+| 2 (more than it can take) | 3002 | 8.99 |
+
+Ceiling is 3 clocks a pair: one to queue the first value, two to calculate and
+send. Offered more than that, the senders wait and nothing is lost.
