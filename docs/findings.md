@@ -94,3 +94,10 @@ Same script, his own tool versions.
 
 Same ranking as the first run. Match: about +10 to +13%. Full table: about
 +25 to +29%.
+
+## 2026-12-08, board design (4 x 4, UART)
+
+`fpga/build_tang.sh`: 16 match cells plus UART loader. LUT4 3341 of 20736, ALU
+464, DFF 652, RAM16 96 of 648, Fmax 88 MHz against 27 needed (cloud machine).
+In simulation, driven through the UART pins, five order-job layouts give the
+same outputs as the Python simulator. Not yet run on a board.

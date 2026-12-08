@@ -1,0 +1,195 @@
+"""Run jobs on the Aether board and compare with the simulator.
+
+From the repo root, after loading the bitstream:
+    python3 -m host.aether_host --port /dev/ttyUSB1
+Uses only the Python standard library (Linux).
+"""
+import argparse
+import glob
+import os
+import select
+import sys
+import termios
+import time
+
+from sim import Grid, PORTS, ANY
+from sim.jobs import (FROM, JOIN, shared_link, separate_links, long_link)
+
+W, H = 4, 4
+CODES = PORTS + ("-",)
+OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
+
+
+# ---- turning simulator rules into cell config ----------------------------
+def rule_word(rule):
+    k = rule.k
+    if rule.store is None:
+        store = 0
+    elif rule.store == "in":
+        store = 1
+    elif rule.store == "out":
+        store = 2
+    else:
+        store = 3
+        if k == "held":
+            k = rule.store
+        elif k != rule.store:
+            # pass ignores its operand, so the byte is free for the store
+            if rule.op != "pass":
+                raise ValueError("a rule has one constant: k and store differ")
+            k = rule.store
+    held = rule.k == "held"
+    constant = 0 if k == "held" else k & 0xFF
+    word = 1 << 19 | OPS.index(rule.op) << 16 | held << 15
+    word |= sum(1 << PORTS.index(p) for p in rule.out) << 11
+    return word | store << 9 | (rule.mark == "keep") << 8 | constant
+
+
+def cell_config(table):
+    """{(port, history): Rule} -> [(address, word)] for a match cell.
+
+    A match cell has one specific history per port plus a default. With two
+    specific histories and no ANY rule, the second one becomes the default,
+    so it also catches histories the simulator would drop.
+    """
+    writes = []
+    for p, port in enumerate(PORTS):
+        specific = sorted((CODES.index(h), r) for (q, h), r in table.items()
+                          if q == port and h != ANY)
+        default = table.get((port, ANY))
+        if len(specific) + (default is not None) > 2:
+            raise ValueError(f"port {port}: more rules than a match cell holds")
+        match, matched = 7, None
+        if specific:
+            match, matched = specific[0]
+            if len(specific) == 2:
+                default = specific[1][1]
+        writes.append((32 | p, match))
+        writes.append((p << 1, rule_word(default) if default else 0))
+        writes.append((p << 1 | 1, rule_word(matched) if matched else 0))
+    return writes
+
+
+def load_frames(grid):
+    """Write every slot of every cell, used or not."""
+    if grid.mode == "state" or grid.width > W or grid.height > H:
+        raise ValueError("job does not fit the board")
+    out = bytearray()
+    for y in range(H):
+        for x in range(W):
+            for addr, data in cell_config(grid.rules.get((x, y), {})):
+                out += bytes([ord("C"), y * W + x, addr]) + data.to_bytes(3, "big")
+    return bytes(out)
+
+
+def packet_frame(cell, port, value):
+    return bytes([ord("P"), cell[1] * W + cell[0], PORTS.index(port), value])
+
+
+def edge_to_cell(edge):
+    if edge < W:
+        return (edge, 0), "N"
+    if edge < W + H:
+        return (W - 1, edge - W), "E"
+    if edge < 2 * W + H:
+        return (edge - W - H, H - 1), "S"
+    return (0, edge - 2 * W - H), "W"
+
+
+# ---- jobs ----------------------------------------------------------------
+JOBS = [
+    ("order, shared link, history", shared_link("path"), (1, 1)),
+    ("order, shared link, no history", shared_link("none"), (1, 1)),
+    ("order, separate links", separate_links(), (1, 1)),
+    ("order, one relay, relays keep", long_link(1), JOIN),
+    ("order, one relay, overwritten", long_link(1, mark="own"), JOIN),
+]
+
+
+def simulate(grid, at, order, value=42):
+    grid.reset()
+    for source in order:
+        grid.inject(at, FROM[source], value)
+        grid.run()
+    return [(cell, port, v) for _, cell, port, v in grid.outputs]
+
+
+# ---- the link --------------------------------------------------------------
+class SerialLink:
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        attr = termios.tcgetattr(self.fd)
+        attr[0] = attr[1] = attr[3] = 0                    # raw
+        attr[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+        attr[4] = attr[5] = termios.B115200
+        termios.tcsetattr(self.fd, termios.TCSANOW, attr)
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+
+    def write(self, data):
+        while data:
+            data = data[os.write(self.fd, data):]
+        termios.tcdrain(self.fd)
+
+    def read(self, n, timeout=2.0):
+        got, end = b"", time.time() + timeout
+        while len(got) < n:
+            if not select.select([self.fd], [], [], max(0, end - time.time()))[0]:
+                raise TimeoutError("no answer from the board")
+            got += os.read(self.fd, n - len(got))
+        return got
+
+
+def run_on_board(link, at, order, value=42):
+    link.write(b"R")
+    if link.read(1) != b"r":
+        raise RuntimeError("bad reply to reset")
+    outputs = []
+    for source in order:
+        link.write(packet_frame(at, FROM[source], value) + b"Q")
+        while True:
+            tag = link.read(1)
+            if tag == b"q":
+                break
+            if tag != b"o":
+                raise RuntimeError(f"board busy or bad reply: {tag!r}")
+            edge, v, _history = link.read(3)
+            outputs.append((*edge_to_cell(edge), v))
+    return outputs
+
+
+def run_jobs(link):
+    link.write(b"I")
+    reply = link.read(4)
+    if reply != bytes([ord("A"), ord("E"), W, H]):
+        raise RuntimeError(f"not an Aether board: {reply!r}")
+    failures = 0
+    for name, grid, at in JOBS:
+        link.write(load_frames(grid))
+        results = {}
+        ok = True
+        for order in ("AB", "BA"):
+            board = run_on_board(link, at, order)
+            ok &= board == simulate(grid, at, order)
+            results[order] = [v for _, _, v in board]
+        failures += not ok
+        print(f"{name:32} AB {results['AB']}  BA {results['BA']}  "
+              f"{'matches simulator' if ok else 'DIFFERS FROM SIMULATOR'}")
+    return failures
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--port", default="/dev/ttyUSB1")
+    args = ap.parse_args()
+    try:
+        failures = run_jobs(SerialLink(args.port))
+    except (OSError, RuntimeError) as err:
+        print(f"{args.port}: {err}")
+        print("serial ports seen:", ", ".join(glob.glob("/dev/ttyUSB*")) or "none")
+        sys.exit(2)
+    print("ALL PASS" if not failures else f"{failures} job(s) failed")
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()
