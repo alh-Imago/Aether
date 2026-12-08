@@ -9,9 +9,10 @@ Next
 - [x] Visual front end (`vm/`, 2026-12-08).
 - [x] Wait-for-partner rule in simulator and front end (2026-12-08).
 - [ ] Wait-for-partner in the hardware cell; measure the LUT cost.
-- [ ] Decide what a second arrival from the same side should do while one waits
+- [ ] Alan thinking about a FIFO for waiting arrivals (pipelining). Until then a
+  second arrival from the same side replaces the first. Decide:
   (now: replaces it).
-- [ ] Reverse subtract (held - input), so "N minus W" can ignore arrival order.
+- [ ] Maybe: a fixed-side subtract, so "N minus W" can ignore arrival order.
 - [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
       the outcome, and tuning by changing rules.

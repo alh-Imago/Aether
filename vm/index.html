@@ -65,6 +65,7 @@
     <option value="90">fast</option></select>
   <button id="run">Run to end</button>
   <button id="reset" title="clear traffic and held bytes, keep rules">Reset</button>
+  <label title="show 128 to 255 as negative numbers"><input type="checkbox" id="signed">signed</label>
   <span id="tick"></span>
   <span style="flex:1"></span>
   <label>size <input type="number" id="w" min="1" max="12"> x <input type="number" id="h" min="1" max="12"></label>
@@ -126,6 +127,8 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+// the cells hold bytes; signed view reads 251 as -5
+const num = v => $("signed").checked && v > 127 ? v - 256 : v;
 const options = (select, list) => list.forEach(([v,t]) => {
   const o = el("option", "", t); o.value = v; select.appendChild(o);
 });
@@ -183,7 +186,8 @@ function ruleText(r) {
   let t = `on ${r.port}` + (r.history === "*" ? "" : ` (history ${r.history})`) +
           `: ${r.op === "ge" ? "pass if >=" : r.op}${k}`;
   if (r.wait) t = `on ${r.port}` + (r.history === "*" ? "" : ` (history ${r.history})`) +
-      `: wait for partner, then ${r.op === "ge" ? "pass if >=" : r.op}` + (r.op === "pass" ? "" : " it");
+      ": wait for partner, then " + (r.op === "pass" ? "send the first" :
+        `first ${r.op === "ge" ? "if >=" : r.op} second`);
   t += r.out.length ? " → " + r.out.join(" ") : ", keep quiet";
   if (r.store !== null) t += `, hold ${r.store === "in" ? "input" : r.store === "out" ? "result" : r.store}`;
   if (r.mark === "keep") t += ", keep history";
@@ -209,7 +213,7 @@ function draw() {
     if (sel[0] === x && sel[1] === y) c.classList.add("sel");
     const mid = el("div", "mid");
     mid.appendChild(el("span", "", `${x},${y}`));
-    mid.appendChild(el("b", "", held[x+","+y] ?? 0));
+    mid.appendChild(el("b", "", num(held[x+","+y] ?? 0)));
     mid.appendChild(el("span", "", rules.length ? `${rules.length} rule${rules.length>1?"s":""}` : ""));
     const w = S.waiting.find(w => w[0] === x && w[1] === y);
     if (w) mid.appendChild(el("span", "waits", `waits: ${w[2]}`));
@@ -217,17 +221,17 @@ function draw() {
     new Set(rules.flatMap(r => r.out)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
       const waiting = S.flight.filter(f => f.x === x && f.y === y && f.port === p);
-      if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => f.value).join(" ")));
+      if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => num(f.value)).join(" ")));
     });
   }
   ["N","S","W","E"].forEach(side => {
     const n = "NS".includes(side) ? S.width : S.height;
     for (let i = 0; i < n; i++) {
       const name = side + i;
-      $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].join(" ") : "";
+      $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].map(num).join(" ") : "";
       const out = $("out-"+name);
-      out.textContent = (S.outputs[name] || []).map(o => o[1]).join(" ");
-      out.title = (S.outputs[name] || []).map(o => `tick ${o[0]}: ${o[1]}`).join("\n");
+      out.textContent = (S.outputs[name] || []).map(o => num(o[1])).join(" ");
+      out.title = (S.outputs[name] || []).map(o => `tick ${o[0]}: ${num(o[1])}`).join("\n");
       out.scrollTop = out.scrollHeight;
     }
   });
@@ -288,6 +292,7 @@ async function tickOnce() {
 }
 
 $("send").onclick = send;
+$("signed").onchange = () => S && draw();
 $("wait").onchange = waitChanged;
 $("step").onclick = () => { stop(); call("/step", {}); };
 $("play").onclick = () => {

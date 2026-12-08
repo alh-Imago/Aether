@@ -29,9 +29,16 @@ class WaitTests(unittest.TestCase):
         self.assertEqual(feed(g, ("W", 5)), [])
         self.assertEqual((g.waiting[(0, 0)], g.held[(0, 0)]), ("W", 5))
 
-    def test_second_minus_first_depends_on_order(self):
-        self.assertEqual(feed(join("sub"), ("N", 10), ("W", 15)), [5])
-        self.assertEqual(feed(join("sub"), ("W", 15), ("N", 10)), [251])
+    def test_values_go_in_arrival_order(self):
+        self.assertEqual(feed(join("sub"), ("N", 10), ("W", 5)), [5])
+        self.assertEqual(feed(join("sub"), ("W", 5), ("N", 10)), [251])  # -5
+
+    def test_side_without_wait_acts_at_once(self):
+        g = Grid(1, 1)
+        g.set_rule((0, 0), "N", out=("E",), wait=True)
+        g.set_rule((0, 0), "W", out=("E",))
+        self.assertEqual(feed(g, ("N", 10), ("W", 5)), [5])
+        self.assertEqual(g.waiting, {(0, 0): "N"})
 
     def test_same_side_twice_replaces(self):
         self.assertEqual(feed(join(), ("N", 1), ("N", 2), ("W", 5)), [7])

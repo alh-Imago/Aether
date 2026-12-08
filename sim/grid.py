@@ -11,8 +11,9 @@ A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
 
 Wait for partner (wait=True): the first arrival is held and nothing is sent.
-An arrival from a DIFFERENT port then runs its own rule with the held byte as
-operand, and the cell is empty again. A second arrival from the SAME port
+An arrival from a DIFFERENT port then runs its own rule, feeding the values in
+the order they came: first (held) op second (arriving). The cell is then empty
+again. A second arrival from the SAME port
 replaces the waiting value.
 
 Modes (set for the whole grid):
@@ -154,7 +155,10 @@ class Grid:
                 note = "joins"
                 del self.waiting[cell]
         if rule and note not in ("waits", "replaces"):
-            result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
+            if note == "joins":
+                result = OPS[rule.op](held, value)  # first, then second
+            else:
+                result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
                 result &= 0xFF
                 for out in rule.out:

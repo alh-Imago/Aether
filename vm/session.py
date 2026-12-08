@@ -210,7 +210,14 @@ def _describe(e):
         old = f", replacing {e.held_before}" if e.note == "replaces" else ""
         return text + f", waits for a partner{old}"
     k = e.held_before if e.rule.k == "held" else e.rule.k
-    text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
+    if e.note == "joins":
+        text += f", partner found: first {e.held_before}, second {e.value}, {e.rule.op}"
+    else:
+        text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
+    borrowed = (e.rule.op == "sub" and e.result is not None
+                and (e.held_before < e.value if e.note == "joins" else e.value < k))
+    if borrowed:
+        text += f" (negative: {e.result - 256})"
     if e.result is None:
         text += ", blocked"
     elif e.rule.out:

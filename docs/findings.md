@@ -155,10 +155,11 @@ all delivered correctly in every run.
 A held byte alone cannot join two inputs: nothing says whether it is occupied,
 so an early second input runs against 0 or a stale value. A rule can now be
 marked wait: first arrival is held and nothing is sent; an arrival from another
-side runs its own rule on the held byte and empties the cell.
+side runs its own rule as "first op second" and empties the cell. A side whose
+rule is not marked wait acts at once (Alan's definition).
 
 - Same op on both sides (add): either order gives the same answer.
-- "Second minus first" (sub on both sides): order changes the answer.
+- Sub on both sides: 10 then 5 gives 5; 5 then 10 gives -5 (byte 251).
 - With mark="own" the result carries the SECOND arrival's port, so the next
   cell can route on who came first.
 - Open: a second arrival from the same side replaces the waiting value (data is
