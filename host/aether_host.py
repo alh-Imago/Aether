@@ -26,7 +26,7 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
     if rule.link:
-        raise ValueError("the board cell has no weighted links yet")
+        raise ValueError("the match cell has no weighted links")
     if rule.turn:
         raise ValueError("the match cell cannot turn outputs by sign")
     if rule.out == "opposite":
@@ -111,34 +111,60 @@ def pair_word(rule, sides):
     """A rule for the pair cell; `sides` are the input side(s) of its entry."""
     out = (tuple(OPPOSITE[s] for s in sides) if rule.out == "opposite"
            else rule.out)
-    word = rule_word(replace(rule, out=out, turn=False))
+    word = rule_word(replace(rule, out=out, turn=False, link=0, fade=0))
     return word | rule.swap << 20 | rule.turn << 21
 
 
+def side_rules(table, port):
+    """The keys the pair cell holds for a one-input side, as
+    (history code to match, key of the matched rule, key of the other rule)."""
+    specific = sorted((CODES.index(h), (q, h)) for q, h in table
+                      if q == port and h != ANY)
+    default = (port, ANY) if (port, ANY) in table else None
+    if len(specific) + (default is not None) > 2:
+        raise ValueError(f"side {port}: more history rules than the cell holds")
+    match, matched = 7, None
+    if specific:
+        match, matched = specific[0]
+        if len(specific) == 2:
+            default = specific[1][1]
+    return match, matched, default
+
+
+def entry_address(table, key):
+    """Where the pair cell keeps the rule `key`, and so its learned link."""
+    port, _ = key
+    if len(port) == 2:
+        return PORTS.index(port[0]) << 2 | PORTS.index(port[1])
+    p = PORTS.index(port)
+    return 16 + p if side_rules(table, port)[1] == key else p << 2 | p
+
+
+def link_word(rule):
+    return rule.link | rule.fade << 3
+
+
 def pair_config(table):
-    """{(port, history): Rule} -> [(address, word)] for a pair cell."""
+    """{(port, history): Rule} -> [(address, word)] for a pair cell.
+
+    Writing a linked entry also makes the cell forget what it had learned.
+    """
     pairing = pair_groups(table)
     writes = []
+
+    def entry(address, rule, sides):
+        writes.append((address, pair_word(rule, sides) if rule else 0))
+        writes.append((64 + address, link_word(rule) if rule else 0))
+
     for a, first in enumerate(PORTS):
         for b, second in enumerate(PORTS):
             if a != b:
-                rule = table.get((first + second, ANY))
-                writes.append((a << 2 | b,
-                               pair_word(rule, (first, second)) if rule else 0))
+                entry(a << 2 | b, table.get((first + second, ANY)), (first, second))
     for p, port in enumerate(PORTS):
-        specific = sorted((CODES.index(h), r) for (q, h), r in table.items()
-                          if q == port and h != ANY)
-        default = table.get((port, ANY))
-        if len(specific) + (default is not None) > 2:
-            raise ValueError(f"side {port}: more history rules than the cell holds")
-        match, matched = 7, None
-        if specific:
-            match, matched = specific[0]
-            if len(specific) == 2:
-                default = specific[1][1]
-        writes.append((p << 2 | p, pair_word(default, port) if default else 0))
-        writes.append((16 + p, pair_word(matched, port) if matched
-                       else pair_word(default, port) if default else 0))
+        match, matched, default = side_rules(table, port)
+        default, matched = table.get(default), table.get(matched)
+        entry(p << 2 | p, default, port)
+        entry(16 + p, matched or default, port)
         writes.append((32 | p, match))
     writes.append((36, pairing))
     return writes

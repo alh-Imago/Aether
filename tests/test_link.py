@@ -188,10 +188,10 @@ class LinkTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Grid(1, 1).set_rule((0, 0), "N", **kw)
 
-    def test_board_check_says_not_yet(self):
+    def test_the_pair_board_can_take_links(self):
         s = Session()
         s.load(EXAMPLES["learning link"])
-        self.assertTrue(any("weighted links" in p for p in s.board_check()))
+        self.assertEqual(s.board_check(), [])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 // aether_board: a W x H grid of cells run from a UART.
 // PAIR = 0: match cells (aether_cell, HIST=2). PAIR = 1: aether_pair_cell, with
-// where-and-when rules; identify then answers 'A' 'P' W H.
+// where-and-when rules and weighted links; identify then answers 'A' 'L' W H.
 //
 // Host to board (binary):
 //   'I'                       identify  -> 'A' 'E' W H
@@ -8,6 +8,8 @@
 //   'C' cell addr d2 d1 d0    write a cell's config (see aether_cell.v)
 //   'P' cell port value       send a packet into any cell port, no history
 //   'Q'                       -> 'q' once the grid is idle, 'b' if still busy
+//   'L' cell entry            -> 'l' strength lean passed-over, a learned link,
+//                             once the grid is idle (lean as four bits)
 // Traffic test (two on-chip packet sources, channel 0 and 1):
 //   'G' ch cell port value period(2) count(2) edge
 //                             set a source: one packet every `period` clocks,
@@ -51,12 +53,12 @@ module aether_board #(
     reg [71:0] args = 0;                      // last nine bytes, newest low
     reg [23:0] gap = 0;
     reg        do_cfg = 0, do_pkt = 0, do_rst = 0, do_id = 0, do_q = 0;
-    reg        do_gen = 0, do_start = 0, do_stat = 0;
+    reg        do_gen = 0, do_start = 0, do_stat = 0, do_peek = 0;
     wire [71:0] next_args = {args[63:0], rb};
 
     always @(posedge clk) begin
         do_cfg <= 0; do_pkt <= 0; do_rst <= 0; do_id <= 0; do_q <= 0;
-        do_gen <= 0; do_start <= 0; do_stat <= 0;
+        do_gen <= 0; do_start <= 0; do_stat <= 0; do_peek <= 0;
         if (rbv) begin
             gap <= 0;
             if (need == 0) begin
@@ -64,6 +66,7 @@ module aether_board #(
                 case (rb)
                     "C": need <= 4'd5;
                     "P": need <= 4'd3;
+                    "L": need <= 4'd2;
                     "G": need <= 4'd9;
                     "T": do_start <= 1;
                     "S": do_stat <= 1;
@@ -79,6 +82,7 @@ module aether_board #(
                     if (cmd == "C") do_cfg <= 1;
                     if (cmd == "P") do_pkt <= 1;
                     if (cmd == "G") do_gen <= 1;
+                    if (cmd == "L") do_peek <= 1;
                 end
             end
         end else if (need != 0) begin
@@ -89,7 +93,7 @@ module aether_board #(
 
     wire        grid_rst = !por_done || do_rst;
     wire [7:0]  cfg_cell = args[39:32];
-    wire [5:0]  cfg_addr = args[29:24];
+    wire [6:0]  cfg_addr = args[30:24];
     wire [21:0] cfg_data = args[21:0];
 
     // ---- injection: host packets (channel 0) and the two traffic sources ---
@@ -166,7 +170,12 @@ module aether_board #(
     wire [11:0] ih [0:N-1];
     wire [7:0]  od [0:N-1];
     wire [2:0]  oh [0:N-1];
-    wire [N-1:0] cell_busy;
+    wire [N-1:0] cell_busy, fade_busy;
+    wire [10:0]  peek_of [0:N-1];
+    reg          peek_pending = 0;
+    reg  [7:0]   peek_cell = 0;
+    reg  [4:0]   peek_addr = 0;
+    wire         peeking;
 
     wire [EDGE-1:0]    edge_v;
     wire [EDGE*8-1:0]  edge_d;
@@ -186,18 +195,22 @@ module aether_board #(
                     .in_data(id[C]), .in_hist(ih[C]),
                     .out_valid(ov[C]), .out_ready(ordy[C]),
                     .out_data(od[C]), .out_hist(oh[C]),
+                    .busy(fade_busy[C]), .peek(peeking),
+                    .peek_addr(peek_addr), .peek_data(peek_of[C]),
                     .cfg_data(cfg_data));
             end else begin : g_match
                 aether_cell #(.HIST(2)) u (
                     .clk(clk), .rst(grid_rst),
-                    .cfg_we(do_cfg && cfg_cell == C), .cfg_addr(cfg_addr),
+                    .cfg_we(do_cfg && cfg_cell == C), .cfg_addr(cfg_addr[5:0]),
                     .in_valid(iv[C]), .in_ready(ir[C]),
                     .in_data(id[C]), .in_hist(ih[C]),
                     .out_valid(ov[C]), .out_ready(ordy[C]),
                     .out_data(od[C]), .out_hist(oh[C]),
                     .cfg_data(cfg_data[19:0]));
+                assign fade_busy[C] = 1'b0;
+                assign peek_of[C] = 11'd0;
             end
-            assign cell_busy[C] = |ov[C];
+            assign cell_busy[C] = |ov[C] | fade_busy[C];
             for (p = 0; p < 4; p = p + 1) begin : inj_sel
                 assign here0[C][p] = valid0 && src_cell[0] == C && src_port[0] == p;
                 assign here1[C][p] = valid1 && src_cell[1] == C && src_port[1] == p;
@@ -249,6 +262,8 @@ module aether_board #(
     reg [127:0] buffer = 0;                   // next byte in the low 8 bits
     reg [4:0]  left = 0;
     reg        stat_pending = 0;
+    assign peeking = peek_pending && idle;
+    wire [10:0] peeked = peek_of[peek_cell];
 
     // Count what leaves the grid during a run.
     reg [4:0]  leaving;
@@ -277,6 +292,12 @@ module aether_board #(
         if (do_rst) begin rst_pending <= 1; q_pending <= 0; end
         if (do_id) id_pending <= 1;
         if (do_stat) stat_pending <= 1;
+        if (do_peek) begin
+            peek_pending <= 1;
+            peek_cell <= args[15:8];
+            peek_addr <= args[4:0];
+        end
+        if (do_rst) peek_pending <= 0;
         if (do_q) begin q_pending <= 1; q_timer <= 0; end
         else if (q_pending && !(&q_timer)) q_timer <= q_timer + 1'b1;
 
@@ -290,7 +311,7 @@ module aether_board #(
         end else if (rst_pending) begin
             buffer <= "r"; left <= 1; rst_pending <= 0;
         end else if (id_pending) begin
-            buffer <= {8'(H), 8'(W), PAIR ? 8'("P") : 8'("E"), 8'("A")}; left <= 5'd4; id_pending <= 0;
+            buffer <= {8'(H), 8'(W), PAIR ? 8'("L") : 8'("E"), 8'("A")}; left <= 5'd4; id_pending <= 0;
         end else if (stat_pending) begin
             // reversed here because the low byte goes first
             buffer <= {total[7:0], total[15:8], ok[1][7:0], ok[1][15:8],
@@ -303,6 +324,9 @@ module aether_board #(
             buffer <= {5'd0, edge_h[pick*3 +: 3], edge_d[pick*8 +: 8], pick, "o"};
             left <= 4;
             edge_take <= {{(EDGE-1){1'b0}}, 1'b1} << pick;
+        end else if (peeking && edge_take == 0 && !found) begin
+            buffer <= {4'd0, peeked[10:7], 4'd0, peeked[6:3], 5'd0, peeked[2:0], "l"};
+            left <= 4; peek_pending <= 0;
         end else if (q_pending && !do_q && (idle && edge_take == 0)) begin
             buffer <= "q"; left <= 1; q_pending <= 0;
         end else if (q_pending && !do_q && &q_timer) begin

@@ -26,14 +26,27 @@
 //   [7:0]   k
 //
 // Config: cfg_addr 0..19 rule table, 32..35 match code of side cfg_addr[1:0],
-// 36 pairing: data[3:0] = side is paired, data[7:4] = its group.
-// Same links and timing as aether_cell: a packet is taken only when the output
-// register is empty.
+// 36 pairing: data[3:0] = side is paired, data[7:4] = its group,
+// 64..83 weighted link of table entry cfg_addr[4:0]: data[2:0] = strength
+// needed to steer (0 = not a linked rule), data[6:3] = fade (0 = never).
+// Writing it also forgets what that entry had learned.
+//
+// Weighted links (same rules as sim/grid.py): each entry holds strength 0..7,
+// lean -8..7 and a count of how often it has been passed over. Using the entry
+// raises strength, moves the lean by the sign of the result, and clears the
+// count. From the strength needed, the sign of the lean turns the outputs.
+// Fading is done one entry per clock after a rule fires (20 clocks), only in
+// cells that have a fading rule; the cell takes nothing meanwhile (busy).
+// rst keeps what was learned, and lets a fade already running finish.
+//
+// A packet is taken only when the output register is empty and no fade is
+// running. peek reads one entry's {passed over, lean, strength}; only use it
+// while nothing is arriving.
 module aether_pair_cell (
     input  wire        clk,
     input  wire        rst,
     input  wire        cfg_we,
-    input  wire [5:0]  cfg_addr,
+    input  wire [6:0]  cfg_addr,
     input  wire [21:0] cfg_data,
     input  wire [3:0]  in_valid,
     output wire [3:0]  in_ready,
@@ -42,19 +55,43 @@ module aether_pair_cell (
     output reg  [3:0]  out_valid,
     input  wire [3:0]  out_ready,
     output reg  [7:0]  out_data,
-    output reg  [2:0]  out_hist
+    output reg  [2:0]  out_hist,
+    output wire        busy,
+    input  wire        peek,
+    input  wire [4:0]  peek_addr,
+    output wire [10:0] peek_data
 );
     reg [21:0] table_q [0:31];
     reg [2:0]  match_q [0:3];
     reg [3:0]  paired_q = 4'd0, group_q = 4'd0;
     always @(posedge clk) begin
-        if (cfg_we && !cfg_addr[5]) table_q[cfg_addr[4:0]] <= cfg_data;
-        if (cfg_we && cfg_addr[5] && !cfg_addr[2]) match_q[cfg_addr[1:0]] <= cfg_data[2:0];
-        if (cfg_we && cfg_addr[5] &&  cfg_addr[2]) begin
+        if (cfg_we && cfg_addr[6:5] == 2'b00) table_q[cfg_addr[4:0]] <= cfg_data;
+        if (cfg_we && cfg_addr[6:5] == 2'b01 && !cfg_addr[2]) match_q[cfg_addr[1:0]] <= cfg_data[2:0];
+        if (cfg_we && cfg_addr[6:5] == 2'b01 &&  cfg_addr[2]) begin
             paired_q <= cfg_data[3:0];
             group_q  <= cfg_data[7:4];
         end
     end
+
+    // ---- weighted links ---------------------------------------------------
+    wire       cfg_link = cfg_we && cfg_addr[6:5] == 2'b10;
+    reg [6:0]  param_q [0:31];                 // {fade, strength needed}
+    reg [10:0] state_q [0:31];                 // {passed over, lean, strength}
+    reg [19:0] fading_q = 20'd0;               // which entries can fade
+    integer e;
+    initial for (e = 0; e < 32; e = e + 1) begin
+        param_q[e] = 7'd0;
+        state_q[e] = 11'd0;
+    end
+    always @(posedge clk) begin
+        if (cfg_link) param_q[cfg_addr[4:0]] <= cfg_data[6:0];
+        for (e = 0; e < 20; e = e + 1)
+            if (cfg_link && cfg_addr[4:0] == e) fading_q[e] <= cfg_data[6:3] != 0;
+    end
+
+    reg       sweeping = 1'b0;
+    reg [4:0] sweep_q = 5'd0, used_q = 5'd0;
+    assign busy = sweeping;
 
     // ---- the two queues, sharing one small memory ----------------------
     reg [7:0] queue_q [0:15];                  // {group, position}
@@ -79,7 +116,7 @@ module aether_pair_cell (
     wire [1:0] port = ready_in[0] ? 2'd0 : ready_in[1] ? 2'd1 :
                       ready_in[2] ? 2'd2 : 2'd3;
     wire       free = out_valid == 4'd0;
-    wire       take = any && free;
+    wire       take = any && free && !sweeping;
     assign in_ready = take ? (4'd1 << port) : 4'd0;
 
     wire [7:0] value = in_data[port*8 +: 8];
@@ -120,9 +157,56 @@ module aether_pair_cell (
     wire blocked = (r_op == 3'd6) && (a < b);
     wire send    = r_valid && !blocked;
 
+    // The entry being looked at: the one firing, being faded, or being read.
+    wire [4:0]  look    = peek ? peek_addr : sweeping ? sweep_q : address;
+    wire [10:0] state   = state_q[look];
+    wire [6:0]  param   = param_q[look];
+    assign peek_data = state;
+    wire [2:0]  strength = state[2:0];
+    wire [3:0]  lean     = state[6:3];
+    wire [3:0]  passed   = state[10:7];
+    wire [2:0]  needed   = param[2:0];
+    wire [3:0]  fade     = param[6:3];
+
+    // after firing
+    wire       up   = !blocked && result != 8'd0 && !result[7];
+    wire       down = !blocked && result[7];
+    wire [2:0] stronger = strength == 3'd7 ? 3'd7 : strength + 3'd1;
+    wire [3:0] leaning  = (up && lean != 4'b0111) ? lean + 4'd1 :
+                          (down && lean != 4'b1000) ? lean - 4'd1 : lean;
+    wire       linked = needed != 3'd0;
+    wire       steers = stronger >= needed;
+    wire       clockwise = linked ? steers && !leaning[3] && leaning != 4'd0 : r_turn && up;
+    wire       anti      = linked ? steers && leaning[3] : r_turn && down;
+
+    // while fading
+    wire       passes  = sweeping && sweep_q != used_q && fade != 4'd0 && strength != 3'd0;
+    wire       weaken  = {1'b0, passed} + 5'd1 >= {1'b0, fade};
+    wire [10:0] faded  = !weaken ? {passed + 4'd1, lean, strength} :
+                         strength == 3'd1 ? 11'd0 : {4'd0, lean, strength - 3'd1};
+
+    wire        fire  = take && r_valid && !rst;
+    wire        learn = fire && linked;
+    wire        state_we = cfg_link || learn || passes;
+    wire [4:0]  state_at = cfg_link ? cfg_addr[4:0] : look;
+    wire [10:0] state_in = cfg_link ? 11'd0 :
+                           sweeping ? faded : {4'd0, leaning, stronger};
+    always @(posedge clk) begin
+        if (state_we) state_q[state_at] <= state_in;
+        // a fade under way finishes even if rst arrives
+        if (fire && fading_q != 20'd0) begin
+            sweeping <= 1'b1;
+            sweep_q  <= 5'd0;
+            used_q   <= address;
+        end else if (sweeping) begin
+            sweep_q <= sweep_q + 5'd1;
+            if (sweep_q == 5'd19) sweeping <= 1'b0;
+        end
+    end
+
     // N E S W is clockwise, so turning is a rotate of the four output bits.
-    wire [3:0] turned = (!r_turn || result == 8'd0) ? r_out :
-                        result[7] ? {r_out[0], r_out[3:1]} : {r_out[2:0], r_out[3]};
+    wire [3:0] turned = clockwise ? {r_out[2:0], r_out[3]} :
+                        anti ? {r_out[0], r_out[3:1]} : r_out;
 
     always @(posedge clk) begin
         if (rst) begin

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from host.aether_host import pair_config, pair_groups
+from host.aether_host import pair_config, pair_groups, entry_address
 from sim import Grid, PORTS, ANY
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,8 +29,12 @@ def random_rule(rng):
         store = rng.randrange(256) if k == "held" else k
     out = ("opposite" if rng.random() < 0.4
            else tuple(p for p in PORTS if rng.random() < 0.4))
-    return dict(op=rng.choice(OPS), k=k, out=out, store=store,
+    rule = dict(op=rng.choice(OPS), k=k, out=out, store=store,
                 mark=rng.choice(("own", "keep")), turn=rng.random() < 0.5)
+    if rng.random() < 0.5:   # a weighted link instead
+        rule.update(turn=False, link=rng.randrange(1, 8),
+                    fade=rng.choice((0, 1, 2, 3, 5, 15)))
+    return rule
 
 
 def random_cell(rng, grid, shape):
@@ -67,6 +71,19 @@ def expect(grid, port, value, history):
     return f"OUT {mask:x} {data:02x} {mark:x}"
 
 
+def learned(grid):
+    """The commands to read every linked entry, and what they should print."""
+    lines, expected = [], []
+    table = grid.rules.get((1, 1), {})
+    for key, rule in sorted(table.items()):
+        if rule.link:
+            address = entry_address(table, key)
+            strength, lean, passed = grid.links.get(((1, 1), key), (0, 0, 0))
+            lines.append((3, address, 0, 0))
+            expected.append(f"ST {address:02x} {strength:x} {lean & 15:x} {passed:x}")
+    return lines, expected
+
+
 @unittest.skipUnless(shutil.which("iverilog"), "iverilog not installed")
 class PairCellMatchesSimulator(unittest.TestCase):
     @classmethod
@@ -90,8 +107,12 @@ class PairCellMatchesSimulator(unittest.TestCase):
         expected = []
         weights = [rng.choice((1, 1, 6)) for _ in PORTS]   # lets queues fill
         for n in range(400):
+            if n % 23 == 22:
+                reads, states = learned(g)
+                lines += reads
+                expected += states
             if n % 97 == 96:
-                g.reset()
+                g.reset(keep_links=True)
                 lines.append((2, 0, 0, 0))
             if n % 50 == 0:
                 weights = [rng.choice((1, 1, 8)) for _ in PORTS]
@@ -105,7 +126,7 @@ class PairCellMatchesSimulator(unittest.TestCase):
         cmds.write_text("".join(f"{a:x} {b:x} {c:x} {d:x}\n" for a, b, c, d in lines))
         run = subprocess.run(["vvp", self.exe, f"+cmds={cmds}"], check=True,
                              capture_output=True, text=True)
-        got = [l for l in run.stdout.splitlines() if l.startswith(("OUT", "WAIT"))]
+        got = [l for l in run.stdout.splitlines() if l.startswith(("OUT", "WAIT", "ST"))]
         self.assertEqual(got, expected, f"seed {seed}, shape {shape}")
         return expected
 
@@ -115,6 +136,10 @@ class PairCellMatchesSimulator(unittest.TestCase):
             seen += self.check(seed)
         self.assertIn("WAIT", seen)   # the full-queue case really was exercised
         self.assertGreater(len(set(seen)), 500)
+        # links really did reach both extremes of strength and lean
+        states = [line.split()[2:4] for line in seen if line.startswith("ST")]
+        self.assertTrue({"0", "7"} <= {s for s, _ in states})
+        self.assertTrue({"7", "8"} <= {lean for _, lean in states})
 
 
 class PairGroupTests(unittest.TestCase):

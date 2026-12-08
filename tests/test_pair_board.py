@@ -30,6 +30,9 @@ class PairBoardTests(unittest.TestCase):
                 cell, side = session.edge_cell(name)
                 link.send(packet_frame(cell, side, value) + b"Q")
                 link.wait_reply()
+            for cell, address, _ in pairs.linked_entries(session):
+                link.send(bytes([ord("L"), cell, address]))
+                link.wait_reply()
         # the first board's order jobs, loaded into pair cells
         link.send(b"I")
         for _, grid, at in JOBS:
@@ -57,7 +60,7 @@ class PairBoardTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             pairs.identify(replay)
             cls.pair_failures = pairs.run_pair_jobs(replay)
-            cls.order_failures = pairs.run_jobs(replay, config=pair_config, kind=b"P")
+            cls.order_failures = pairs.run_jobs(replay, config=pair_config, kind=b"L")
             cls.results, cls.bad = pairs.run_speed(replay, COUNT, PERIODS)
         cls.text, cls.left = out.getvalue(), replay.data
 

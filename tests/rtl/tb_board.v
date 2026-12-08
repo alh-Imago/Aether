@@ -20,6 +20,7 @@ module tb;
         if (skip != 0) skip = skip - 1;          // inside an 'o' record
         else if (got == "o") skip = 3;
         else if (got == "s") skip = 15;
+        else if (got == "l") begin skip = 3; done = done + 1; end
         else if (got == "q" || got == "b" || got == "r") done = done + 1;
     end
 
@@ -52,5 +53,5 @@ module tb;
         repeat (400) @(posedge clk);
         $finish;
     end
-    initial begin #40000000 $display("TIMEOUT"); $finish; end
+    initial begin #160000000 $display("TIMEOUT"); $finish; end
 endmodule

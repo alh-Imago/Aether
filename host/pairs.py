@@ -13,7 +13,8 @@ import json
 import sys
 
 from host.aether_host import (SerialLink, find_port, load_frames, packet_frame,
-                              pair_config, edge_to_cell, run_jobs, W, H)
+                              pair_config, entry_address, edge_to_cell,
+                              run_jobs, W, H)
 from host.traffic import run_one, edge
 from sim import Grid
 from vm.examples import EXAMPLES
@@ -37,6 +38,10 @@ JOBS = [
     ("held value", "held value (can run with 0)", "W1=5 N1=10 W1=5"),
     ("shared road", "shared road", "N0=1 W0=2 N0=3"),
     ("running total", "running total", "W2=1 W2=2 W2=3 W2=250"),
+    ("link, third meeting turns", "learning link", "N1=9 W1=4 " * 3),
+    ("link, leans the other way", "learning link", "N1=4 W1=9 " * 3),
+    ("link, fades and returns", "learning link",
+     "N1=9 W1=4 " * 3 + "E1=8 S1=1 " * 6 + "N1=9 W1=4 " * 2),
 ]
 
 
@@ -44,6 +49,7 @@ def board_session(setup):
     """The setup as a Session with the board's queue depth."""
     s = Session()
     s.load(dict(setup, depth=8))
+    s.forget()   # loading rules into the board starts its links fresh too
     if (s.grid.width, s.grid.height) != (W, H):
         raise ValueError("set the front end to 4 x 4: the edges must match the board's")
     problems = s.board_check()
@@ -90,11 +96,38 @@ def run_board(link, session, sends):
     return outputs
 
 
+def linked_entries(session):
+    """[(cell number, entry address, link key)] for every linked rule."""
+    return [(cell[1] * W + cell[0], entry_address(table, key), (cell, key))
+            for cell, table in sorted(session.grid.rules.items())
+            for key, rule in sorted(table.items()) if rule.link]
+
+
+def read_links(link, session):
+    """What the board has learned, in the simulator's form."""
+    learned = {}
+    for cell, address, key in linked_entries(session):
+        link.write(bytes([ord("L"), cell, address]))
+        reply = link.read(4)
+        if reply[:1] != b"l":
+            raise RuntimeError(f"bad reply to a link read: {reply!r}")
+        strength, lean, passed = reply[1:]
+        if strength:
+            learned[key] = (strength, lean - 16 if lean > 7 else lean, passed)
+    return learned
+
+
+def show_links(learned):
+    return "  ".join(f"{x},{y} {'>'.join(port)} {s}/{lean:+}"
+                     for ((x, y), (port, _)), (s, lean, _p) in sorted(learned.items()))
+
+
 def identify(link):
     link.write(b"I")
     reply = link.read(4)
-    if reply != bytes([ord("A"), ord("P"), W, H]):
-        raise RuntimeError(f"not the pair board (build with 'pair'): {reply!r}")
+    if reply != bytes([ord("A"), ord("L"), W, H]):
+        raise RuntimeError("not the pair board with links: rebuild with "
+                           f"'fpga/build_tang.sh pair' and load it ({reply!r})")
 
 
 def show(outputs):
@@ -110,10 +143,14 @@ def run_pair_jobs(link, jobs=JOBS):
         sends = parse_sends(text)
         expected = simulate(session, sends)
         board = run_board(link, session, sends)
-        ok = board == expected
+        learned = read_links(link, session)
+        ok = board == expected and learned == session.grid.links
         failures += not ok
-        print(f"{name:26} {show(board):28} "
-              f"{'matches simulator' if ok else 'DIFFERS FROM SIMULATOR'}")
+        verdict = "matches simulator" if ok else "DIFFERS FROM SIMULATOR"
+        if linked_entries(session):
+            print(f"{name:26} {verdict}; links: {show_links(learned)}")
+        else:
+            print(f"{name:26} {show(board):28} {verdict}")
     return failures
 
 
@@ -168,13 +205,15 @@ def main():
         if args.setup:
             link.write(load_frames(session.grid, pair_config))
             board = run_board(link, session, sends)
-            print("board:    ", show(board))
-            print("simulator:", show(expected))
-            print("SAME" if board == expected else "DIFFERENT")
-            sys.exit(0 if board == expected else 1)
+            learned = read_links(link, session)
+            print("board:    ", show(board), " ", show_links(learned))
+            print("simulator:", show(expected), " ", show_links(session.grid.links))
+            same = board == expected and learned == session.grid.links
+            print("SAME" if same else "DIFFERENT")
+            sys.exit(0 if same else 1)
         failures = run_pair_jobs(link)
         print("\nfirst board's order jobs, on the pair cell:")
-        failures += run_jobs(link, config=pair_config, kind=b"P")
+        failures += run_jobs(link, config=pair_config, kind=b"L")
         _, bad = run_speed(link)
         failures += bad
     except (OSError, ValueError, RuntimeError) as err:

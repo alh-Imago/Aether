@@ -93,8 +93,7 @@ class SessionTests(unittest.TestCase):
 
     def test_board_check(self):
         for name in EXAMPLES:
-            if name != "learning link":   # not in hardware yet
-                self.assertEqual(self.load(name).board_check(), [], name)
+            self.assertEqual(self.load(name).board_check(), [], name)
         self.assertTrue(Session(6, 6).board_check())
 
 

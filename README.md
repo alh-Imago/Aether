@@ -41,21 +41,24 @@ rule setting for a cell, row, column or the whole grid, step and play, save and
 open. It runs the Python simulator, one hop per tick; it does not model the
 board's clock timing. Local machine only. Ctrl-C stops it.
 
-## Where-and-when cells on the board
+## Where-and-when cells on the board, with weighted links
 
     fpga/build_tang.sh pair
     openFPGALoader -b tangnano20k fpga/build/aether_pair_board.fs
     python3 -m host.pairs
 
 `host.pairs` runs the examples on the board and compares them with the
-simulator, then measures the speed of one cell. To run a setup saved from the
+simulator, including the strength, lean and fade count of every link, then
+measures the speed of one cell. To run a setup saved from the
 front end (4 x 4):
 
     python3 -m host.pairs --setup aether_setup.json --send N1=10 W1=4
 
 Differences from the front end: queues are 8 deep, and a full queue makes the
 sender wait instead of dropping. A setup where two sides share a partner but do
-not pair with each other is refused.
+not pair with each other is refused. Loading rules into the board starts every
+link fresh, even if the saved setup had learned something. A cell with a fading
+link takes nothing for 20 clocks after each firing.
 
 ## Run it on a Tang Nano 20K
 

@@ -303,3 +303,30 @@ replaces the single score and threshold above.
 - Open: whether the strength needed and F feel right (3 and 3 in the example);
   hardware cost, not yet measured.
 
+## 2026-12-08, weighted links in the hardware cell (Tang build)
+
+Same rules as the simulator. Each of the 20 table entries has strength, lean and
+passed-over count in distributed RAM. Fading walks the entries one per clock
+after a rule fires, so a cell with a fading link accepts nothing for 20 clocks.
+Cells with no fading link are not slowed. Links survive a board reset and are
+forgotten when rules are loaded. The board identifies as 'L' so that older
+bitstreams are refused.
+
+4 x 4 pair board, open Gowin flow, built here (not yet run on a board):
+
+| | before links | with links | available |
+|---|---|---|---|
+| LUT4 | 8174 | 11362 | 20736 |
+| ALU | 1078 | 1810 | 15552 |
+| DFF | 1605 | 2111 | 15552 |
+| RAM16 | 240 | 400 | 648 |
+| Fmax | 65 MHz (Alan's build) | 51 MHz | needs 27 |
+
+- RTL simulation: random single cells with random links and fades match the
+  simulator output for output and state for state. Five deliberate faults in the
+  cell were each caught.
+- The whole board, driven through its UART pins in simulation, matches the
+  simulator on three link jobs, including reading the links back.
+- Estimate, not built: 5 x 5 would be about 85% of LUT4 and 96% of RAM16, so
+  4 x 4 is the sensible Tang size with every feature in every cell.
+
