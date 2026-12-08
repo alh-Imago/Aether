@@ -23,6 +23,8 @@ OPS = ("pass", "add", "sub", "and", "or", "xor", "ge")
 
 # ---- turning simulator rules into cell config ----------------------------
 def rule_word(rule):
+    if rule.wait:
+        raise ValueError("the board cell cannot wait for a partner yet")
     k = rule.k
     if rule.store is None:
         store = 0

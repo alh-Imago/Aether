@@ -149,3 +149,17 @@ all delivered correctly in every run.
   reach about 27 million with twice the cells.
 - A is favoured when overloaded: at period 3 it finishes at clock 2999 and B at
   3999; flat out, 1999 and 3999.
+
+## 2026-12-08, wait for partner (simulator only)
+
+A held byte alone cannot join two inputs: nothing says whether it is occupied,
+so an early second input runs against 0 or a stale value. A rule can now be
+marked wait: first arrival is held and nothing is sent; an arrival from another
+side runs its own rule on the held byte and empties the cell.
+
+- Same op on both sides (add): either order gives the same answer.
+- "Second minus first" (sub on both sides): order changes the answer.
+- With mark="own" the result carries the SECOND arrival's port, so the next
+  cell can route on who came first.
+- Open: a second arrival from the same side replaces the waiting value (data is
+  lost). Not in the hardware cell yet.

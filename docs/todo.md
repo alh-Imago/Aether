@@ -7,6 +7,11 @@ Next
 - [x] Traffic test built and run in simulation (2026-12-08).
 - [x] Run the traffic test on the board (2026-12-08, all delivered).
 - [x] Visual front end (`vm/`, 2026-12-08).
+- [x] Wait-for-partner rule in simulator and front end (2026-12-08).
+- [ ] Wait-for-partner in the hardware cell; measure the LUT cost.
+- [ ] Decide what a second arrival from the same side should do while one waits
+  (now: replaces it).
+- [ ] Reverse subtract (held - input), so "N minus W" can ignore arrival order.
 - [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
       the outcome, and tuning by changing rules.

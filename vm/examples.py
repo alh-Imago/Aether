@@ -1,9 +1,10 @@
 """Ready-made setups for the front end."""
 
 
-def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own"):
+def _rule(x, y, port, out=(), history="*", op="pass", k=0, store=None, mark="own",
+          wait=False):
     return {"x": x, "y": y, "port": port, "history": history, "op": op, "k": k,
-            "out": list(out), "store": store, "mark": mark}
+            "out": list(out), "store": store, "mark": mark, "wait": wait}
 
 
 def _setup(rules, mode="path"):
@@ -39,5 +40,19 @@ RUNNING_TOTAL = _setup([
     _rule(3, 2, "W", ["E"]),
 ])
 
-EXAMPLES = {"two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
+# Cell 1,1 waits until both N1 and W1 have arrived, then adds them. The next
+# cell reads the history to see which came second: the sum leaves at E1 if N
+# was first, or at N2 if W was first.
+WAIT_FOR_BOTH = _setup([
+    _rule(0, 1, "W", ["E"]),
+    _rule(1, 0, "N", ["S"]),
+    _rule(1, 1, "N", ["E"], op="add", k="held", wait=True),
+    _rule(1, 1, "W", ["E"], op="add", k="held", wait=True),
+    _rule(2, 1, "W", ["E"], history="W"),
+    _rule(2, 1, "W", ["N"], history="N"),
+    _rule(2, 0, "S", ["N"]),
+    _rule(3, 1, "W", ["E"]),
+])
+
+EXAMPLES = {"wait for both": WAIT_FOR_BOTH, "two inputs": TWO_INPUT, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

@@ -10,6 +10,11 @@ Longer reach: a rule either writes its own history onto the packet it sends
 A packet is a value plus one step of history. The receiving cell already knows
 which port it came in on; the history says which port the SENDER got it on.
 
+Wait for partner (wait=True): the first arrival is held and nothing is sent.
+An arrival from a DIFFERENT port then runs its own rule with the held byte as
+operand, and the cell is empty again. A second arrival from the SAME port
+replaces the waiting value.
+
 Modes (set for the whole grid):
   none   rules see the arrival port only
   path   rules also see the history carried in the packet
@@ -47,6 +52,7 @@ class Rule:
     out: tuple = ()  # ports to send the result to
     store: object = None  # None, "in", "out" or a number
     mark: str = "own"  # history put on outgoing packets: "own" or "keep"
+    wait: bool = False  # needs a partner from another port before it runs
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,7 @@ class Event:
     result: object  # value sent on, or None if nothing was sent
     held_before: int = 0
     held_after: int = 0
+    note: str = ""  # for wait rules: "waits", "replaces" or "joins"
 
 
 class Grid:
@@ -75,13 +82,16 @@ class Grid:
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
+        self.waiting = {}  # (x, y) -> port whose value is waiting in held
         self.pending = []  # (cell, port, packet_history, value)
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
 
     def set_rule(self, cell, port, history=ANY, op="pass", k=0, out=(),
-                 store=None, mark="own"):
+                 store=None, mark="own", wait=False):
         self._check_cell(cell)
+        if wait:
+            k = "held"  # the partner is the operand
         if port not in PORTS or history not in PORTS + (START, ANY):
             raise ValueError("bad port or history")
         if op not in OPS or any(p not in PORTS for p in out):
@@ -94,7 +104,7 @@ class Grid:
             raise ValueError("mark must be 'own' or 'keep'")
         if self.mode == "none" and history != ANY:
             raise ValueError("mode 'none' cannot match on history")
-        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store, mark)
+        self.rules.setdefault(cell, {})[(port, history)] = Rule(op, k, tuple(out), store, mark, bool(wait))
 
     def inject(self, cell, port, value):
         """Send a value in from outside, arriving on the next tick processed."""
@@ -133,8 +143,17 @@ class Grid:
         table = self.rules.get(cell, {})
         rule = table.get((port, history)) or table.get((port, ANY))
         held = self.held.get(cell, 0)
-        result = None
-        if rule:
+        result, note = None, ""
+        if rule and rule.wait:
+            first = self.waiting.get(cell)
+            if first is None or first == port:
+                note = "waits" if first is None else "replaces"
+                self.waiting[cell] = port
+                self.held[cell] = value
+            else:
+                note = "joins"
+                del self.waiting[cell]
+        if rule and note not in ("waits", "replaces"):
             result = OPS[rule.op](value, held if rule.k == "held" else rule.k)
             if result is not None:
                 result &= 0xFF
@@ -146,7 +165,7 @@ class Grid:
                 self.held[cell] = new & 0xFF
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
-                  held, self.held.get(cell, 0)))
+                  held, self.held.get(cell, 0), note))
 
     def _send(self, cell, history, out, value):
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]

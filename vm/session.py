@@ -28,7 +28,7 @@ class Session:
             for (port, history), r in table.items():
                 try:
                     self.grid.set_rule(cell, port, history, r.op, r.k, r.out,
-                                       r.store, r.mark)
+                                       r.store, r.mark, r.wait)
                 except ValueError:
                     dropped += 1
         return dropped
@@ -69,7 +69,7 @@ class Session:
             self.grid.set_rule(
                 target, rule["port"], rule.get("history", ANY),
                 rule.get("op", "pass"), k, tuple(rule.get("out", ())),
-                store, rule.get("mark", "own"))
+                store, rule.get("mark", "own"), rule.get("wait", False))
 
     def delete_rule(self, cell, scope, port, history):
         for target in self._targets(cell, scope):
@@ -159,6 +159,7 @@ class Session:
             "tick": g.tick, "busy": self.busy(),
             "rules": self.rule_list(),
             "held": [[x, y, v] for (x, y), v in g.held.items()],
+            "waiting": [[x, y, p] for (x, y), p in g.waiting.items()],
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
                        for c, p, h, v in g.pending],
             "fired": [{"x": e.cell[0], "y": e.cell[1], "port": e.port,
@@ -173,7 +174,7 @@ class Session:
 
     def rule_list(self):
         return [{"x": x, "y": y, "port": port, "history": history, "op": r.op,
-                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark}
+                 "k": r.k, "out": list(r.out), "store": r.store, "mark": r.mark, "wait": r.wait}
                 for (x, y), table in sorted(self.grid.rules.items())
                 for (port, history), r in sorted(table.items())]
 
@@ -205,6 +206,9 @@ def _describe(e):
     text = f"tick {e.tick}: cell {e.cell[0]},{e.cell[1]} got {e.value} on {e.port}{history}"
     if e.rule is None:
         return text + ", no rule, dropped"
+    if e.note in ("waits", "replaces"):
+        old = f", replacing {e.held_before}" if e.note == "replaces" else ""
+        return text + f", waits for a partner{old}"
     k = e.held_before if e.rule.k == "held" else e.rule.k
     text += f", {e.rule.op}" + ("" if e.rule.op == "pass" else f" {k}")
     if e.result is None:
