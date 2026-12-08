@@ -128,3 +128,24 @@ history. 100 packets per source, one every `period` clocks.
 - Nothing lost or misrouted in any run, including a gate-level check of the
   synthesised design (20 packets, period 2).
 - Board build with the traffic sources: LUT4 4756 of 20736, Fmax 92 MHz.
+
+## 2026-12-08, traffic test on hardware
+
+Alan's Tang Nano 20K: LUT4 4855 of 20736, ALU 758, DFF 1093, RAM16 96 of 648,
+Fmax 81 MHz against 27 needed. Order jobs ALL PASS. 1000 packets per source,
+all delivered correctly in every run.
+
+| Period per source | Shared, 4 cells | Separate, 8 cells |
+|---|---|---|
+| 32 | 31977 clocks | 31975 clocks |
+| 8 | 8001 | 7999 |
+| 5 | 5004 | 5002 |
+| 4 | 4005 | 4003 |
+| 3 | 4005 | 3004 |
+| 2 (flat out) | 4005 | 2005 |
+
+- Same shape as the simulation: the shared road tops out at a period of 4 per
+  source, about 13.5 million packets a second in total at 27 MHz. Separate rows
+  reach about 27 million with twice the cells.
+- A is favoured when overloaded: at period 3 it finishes at clock 2999 and B at
+  3999; flat out, 1999 and 3999.

@@ -5,7 +5,7 @@ Next
 - [ ] `--size` option; build upwards to find the real limit (estimate: 8 x 8
       comfortable, 9 x 9 stretch).
 - [x] Traffic test built and run in simulation (2026-12-08).
-- [ ] Run the traffic test on the board.
+- [x] Run the traffic test on the board (2026-12-08, all delivered).
 - [x] Visual front end (`vm/`, 2026-12-08).
 - [ ] Send a front-end setup to the board and compare.
 - [ ] Cell rules for training / setup: how two inputs and the held byte change
