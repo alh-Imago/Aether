@@ -1,0 +1,36 @@
+import unittest
+
+from vm.ingest import names_from, table_text, web_from
+
+
+class IngestTests(unittest.TestCase):
+    def test_names_are_the_commonest_and_fit_a_byte(self):
+        names = names_from("a b a c a b d".split(), 2)
+        self.assertEqual(sorted(names), ["a", "b"])
+        self.assertEqual(sorted(names.values()), [1, 2])
+        with self.assertRaises(ValueError):
+            names_from(["a"], 256)
+
+    def test_web_holds_direction(self):
+        text = ("door key " * 6).split()
+        names = names_from(text)
+        web = web_from(text, names, window=1, min_count=1)
+        s, lean = web[("door", "key")]
+        self.assertGreaterEqual(s, 3)
+        self.assertGreater(lean, 0)
+        self.assertLess(web[("key", "door")][1], 0)   # the rarer order leans the other way
+
+    def test_min_count_and_window(self):
+        text = "a b c a b c".split()
+        names = names_from(text)
+        self.assertNotIn(("a", "c"), web_from(text, names, window=1, min_count=1))
+        self.assertIn(("a", "c"), web_from(text, names, window=2, min_count=1))
+        self.assertEqual(web_from(text, names, window=1, min_count=5), {})
+
+    def test_table_text_reads_back_as_a_table(self):
+        names = names_from("x y x".split())
+        self.assertEqual(table_text(names), "x = 1\ny = 2")
+
+
+if __name__ == "__main__":
+    unittest.main()

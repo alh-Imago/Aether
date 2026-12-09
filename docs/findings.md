@@ -771,3 +771,15 @@ Open flow (yowasp yosys + nextpnr-himbaechel, `synth_gowin -nowidelut`, 27 MHz c
 - `limit` 1 to 3 laps, `shift` 0 to 15 so one visit every 2^shift clocks. On a card a lap at shift 0 is only 16 clocks, far shorter than a legitimate wait for a neighbour, so the useful shifts are about 8 to 12 (a lap of 0.1 to 2.4 ms at 27 MHz); the simulator's tick-per-visit setting is shift 0 and is a different scale. The first setting to try on the card is limit 2, shift 10 (about 1.2 ms to a flag).
 - Tested in iverilog: the module alone (blocked cell flagged after its laps, busy cell never, off, slow scan, clear) and on the board with a real stall: nine values into one side of a pair give flag bit 0, three values give none, and the build without the watchdog gives none. The rest of the board and cell tests still ran against the changed cell (see the test run).
 - Not done: host code (a `watch()` call and mapping flag bits to error code E_HELD with the cell), the give-up action, picking limit and shift on a real card.
+
+## 2026-12-09, can an ordered web pick the context? (simulator, first step of the LLM side-helper road map)
+
+Alan's aim: Aether as a side helper to an LLM, which sends batches of tokenised values and gets contextual detail back; the real work is filling the tables automatically. First pieces:
+
+- `vm/ingest.py`: table of meanings from the commonest tokens (255 at most, 8-bit values), and the web from windowed ordered-pair counts: strength 1..7 on a log scale of the count, lean -8..+7 from which order of the pair is commoner. Same shape as Session.web.
+- `python3 -m examples.context_task`: controlled test with made-up language (6 contexts, 60 shared words, each word followed by 3 favoured successors; streams are walks with random words mixed in). Only about the mechanism, not about real language.
+  - Words alone (bag) are poor because the contexts share a vocabulary: 33 to 90% depending on stream length.
+  - Ordered pairs (what the Session matcher scores) reach 96% on 3-word streams and 100% from 8 words with no noise; with 40% random words, 68% at 3 words, 95% at 8, 100% at 20. Unordered pairs are only 3 to 7 points behind, because with random graphs the company of two words already says a lot.
+  - **The direction itself:** two contexts with the same word pairs and opposite direction: ordered pairs 99 to 100% (94 to 100% with 30% noise) against 56 to 87% for unordered pairs and 63 to 80% for words. Shuffling the stream drops ordered matching to about 50 to 40%.
+  - **Cost of the small web:** the 3-bit strength and lean web (weighted ordered pairs) matches full-count naive-Bayes on word pairs in every row (within 1 to 2 points), so the quantised web loses almost nothing here.
+- What this shows and does not: the order-sensitive web does what it is meant to on a task built to need order, and the small numbers are enough. It does not show value on real language, where the reference to beat is a plain bigram or embedding method; the next test needs a real corpus (to be attached by Alan, as the sandbox cannot download one) and a real question such as which stored context a stream belongs to.
