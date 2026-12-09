@@ -1098,3 +1098,30 @@ called at the target; the matcher then needs score >= floor as well as the lead.
   scores (about 0.64 area). The margin with strangers in the calibration is the best marker found: it holds claims
   on strangers to 0-6% but calls clear best on under 10% of known streams. Better separation needs more evidence per
   stream (longer streams), richer webs (more than adjacent pairs), or a different kind of signal.
+
+### Skip links and longer streams (9 Dec 2026)
+`LEN=200 python3 -m examples.skip_test glove100.gz 1,2,3,4` (host side; three author contexts on GloVe concepts; 300
+held-out-book streams; 530 stranger streams: eleven Book 14 writers and Aguilar; offsets and a margin calibrated with
+strangers as `calibrate` does). The web links each concept to each of the next `window` concepts (window 1 = adjacent
+pairs, what the cells do today).
+
+| stream | window | top right (of 300) | lead separates known from strangers (area) | clear best called / right | strangers claimed (of 530) |
+|---|---|---|---|---|---|
+| 200 words | 1 | 218 (73%) | 0.61 | 4 / 4 | 6 |
+| 200 | 2 | 220 (73%) | 0.62 | 0 | 0 |
+| 200 | 3 | 213 (71%) | 0.59 | 0 | 0 |
+| 200 | 4 | 210 (70%) | 0.58 | 0 | 0 |
+| 600 | 1 | 247 (82%) | 0.70 | 14 / 14 | 3 |
+| 600 | 2 | 241 (80%) | 0.67 | 0 | 0 |
+| 1500 | 1 | 260 (87%) | 0.78 | 175 / 174 | 86 (16%) |
+| 1500 | 2 | 253 (84%) | 0.72 | 17 / 17 | 2 |
+
+- Links that skip words do not help: window 2 matches window 1 and wider windows are slightly worse; the webs grow
+  (14,500 to 30,000 pairs per context) and the evidence per stream does not improve.
+- Length does: 73% -> 82% -> 87% top right as the stream goes 200 -> 600 -> 1500 words, and the lead separates known
+  from strangers better (0.61 -> 0.70 -> 0.78). At 1500 words clear best is called for 175 of 300 known streams, 174 right,
+  while claiming 16% of strangers. (The margin is calibrated at a 90% target over a calibration mix of about as many
+  strangers as known streams; the test has more strangers than known, so the overall precision in the test is lower.
+  The calibration mix should look like the real mix.)
+- So for a batch job the useful lever is how much text goes into one stream (and a calibration at that length), not
+  a richer link between neighbours.
