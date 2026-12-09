@@ -269,3 +269,62 @@ def test_port_turn_rejects_unknown_name():
     import pytest
     with pytest.raises(ValueError):
         Grid(1, 1, port_turn="random")
+
+
+def _starved(**kw):
+    g = Grid(1, 1, depth=2, **kw)
+    g.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
+    g.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
+    for v in (1, 2, 3, 4):          # N only: the queue fills and the third value is held
+        g.inject((0, 0), "N", v)
+    for _ in range(10):
+        g.step()
+    return g
+
+
+def test_watchdog_flags_a_held_cell_once_and_names_it():
+    from sim.grid import E_HELD
+    g = _starved(watchdog=3)
+    assert [(c, cell, d) for _, c, cell, d in g.errors] == [(E_HELD, (0, 0), "N")]
+
+
+def test_watchdog_off_by_default_and_per_cell_override():
+    assert _starved().errors == []
+    g = Grid(1, 1, depth=2, watchdog=0)
+    g.cell_watchdog[(0, 0)] = 2
+    g.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
+    g.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
+    for v in (1, 2, 3):
+        g.inject((0, 0), "N", v)
+    for _ in range(6):
+        g.step()
+    assert len(g.errors) == 1
+
+
+def test_watchdog_does_not_change_the_run():
+    a, b = _starved(), _starved(watchdog=2)
+    assert (a.outputs, a.tick, a.deadlocked, a.waited) == (b.outputs, b.tick, b.deadlocked, b.waited)
+
+
+def test_session_reports_errors_keeps_setting_and_clears():
+    s = Session(1, 1, depth=2)
+    s.set_watchdog(2)
+    s.resize(1, 1, "path", depth=2)
+    assert s.grid.watchdog == 2
+    s.grid.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
+    s.grid.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
+    for v in (1, 2, 3):
+        s.grid.inject((0, 0), "N", v)
+    for _ in range(5):
+        s.step()
+    st = s.state()
+    assert st["watchdog"] == 2 and st["errors"] and st["errors"][0][1] == 1 and st["orphans"]
+    s.clear_errors()
+    assert s.state()["errors"] == []
+    loaded = Session.load(s.save()) if hasattr(Session, "load") and isinstance(Session.__dict__.get("load"), (classmethod, staticmethod)) else None
+    if loaded:
+        assert loaded.grid.watchdog == 2
+    s.set_watchdog(5, 0, 0)
+    assert s.state()["cell_watchdog"] == [[0, 0, 5]]
+    s.set_watchdog("", 0, 0)
+    assert s.state()["cell_watchdog"] == []

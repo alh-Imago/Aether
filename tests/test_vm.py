@@ -122,6 +122,21 @@ class ServerTests(unittest.TestCase):
         state = self.post("/run", {})["state"]
         self.assertEqual([v for _, v in state["outputs"]["E2"]], [4, 9])
 
+    def test_watchdog_flags_reach_the_host_and_clear(self):
+        self.post("/resize", {"width": 1, "height": 1, "mode": "path", "depth": 2, "expire": 0, "full": "wait"})
+        self.post("/rule", {"cell": [0, 0], "scope": "cell", "rule": {"port": "NW", "op": "add", "k": 0, "out": ["E"]}})
+        state = self.post("/watchdog", {"ticks": "2"})["state"]
+        self.assertEqual(state["watchdog"], 2)
+        self.post("/send", {"inputs": {"N0": ["1", "2", "3", "4"]}})
+        state = self.post("/run", {})["state"]
+        self.assertTrue(state["stalled"])
+        self.assertEqual([e[1] for e in state["errors"]], [1])
+        self.assertEqual(self.post("/clearerrors", {})["state"]["errors"], [])
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/watchdog", {"ticks": "999"})
+        self.assertEqual(caught.exception.code, 400)
+        caught.exception.close()
+
     def test_errors_and_foreign_requests(self):
         for args, code in (
                 (("/send", {"inputs": {"W0": ["x"]}}), 400),

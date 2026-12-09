@@ -15,6 +15,7 @@ HISTORY_KEPT = 100
 
 class Session:
     def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait"):
+        self.watchdog = 0   # grid-wide watchdog ticks, 0 = off
         self.new(width, height, mode, depth, expire, when_full)
 
     # ---- setup ------------------------------------------------------------
@@ -36,7 +37,7 @@ class Session:
             when_full = self.grid.when_full
         if when_full not in ("wait", "drop"):
             raise ValueError("when a queue is full: wait or drop")
-        self.grid = Grid(width, height, mode, depth, expire, when_full)
+        self.grid = Grid(width, height, mode, depth, expire, when_full, watchdog=self.watchdog)
         self.grid.prior = self._prior
         self.history = []  # what the linked rules did; survives reset
         # The context: one name per number, and the web of links the cells have
@@ -241,10 +242,45 @@ class Session:
             raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
         self.grid.cell_expire[(x, y)] = expire
 
+    def set_watchdog(self, ticks, x=None, y=None):
+        """Watchdog time in ticks: how long a cell may have a value held for it and take nothing
+        before it raises an error flag. 0 is off. With x and y it is that cell's own number; an
+        empty ticks puts the cell back on the grid-wide number."""
+        if x in (None, ""):
+            ticks = _number(ticks)
+            if not 0 <= ticks <= MAX_EXPIRE:
+                raise ValueError(f"watchdog must be 0 (off) to {MAX_EXPIRE}")
+            self.watchdog = self.grid.watchdog = ticks
+            return
+        x, y = _number(x), _number(y)
+        if not (0 <= x < self.grid.width and 0 <= y < self.grid.height):
+            raise ValueError(f"no cell {x},{y}")
+        if ticks in (None, ""):
+            self.grid.cell_watchdog.pop((x, y), None)
+            return
+        ticks = _number(ticks)
+        if not 0 <= ticks <= MAX_EXPIRE:
+            raise ValueError(f"watchdog must be 0 (off) to {MAX_EXPIRE}")
+        self.grid.cell_watchdog[(x, y)] = ticks
+
+    def clear_errors(self):
+        self.grid.errors.clear()
+
+    def orphans(self):
+        """Values still queued with no partner (code E_ORPHAN), as [x, y, side, count, partner sides]."""
+        out = []
+        for (x, y), queues in sorted(self.grid.waiting.items()):
+            for side, q in sorted(queues.items()):
+                out.append([x, y, side, len(q)])
+        return out
+
     def resize(self, width, height, mode, depth=None, expire=None, when_full=None):
         """New size or mode, keeping the rules that still make sense."""
         old, learned, own_expiry = self.grid.rules, self.grid.links, self.grid.cell_expire
+        own_dog = self.grid.cell_watchdog
         self.new(width, height, mode, depth, expire, when_full)
+        self.grid.cell_watchdog = {c: n for c, n in own_dog.items()
+                                   if c[0] < self.grid.width and c[1] < self.grid.height}
         self.grid.cell_expire = {c: n for c, n in own_expiry.items()
                                  if c[0] < self.grid.width and c[1] < self.grid.height}
         dropped = 0
@@ -469,6 +505,8 @@ class Session:
             problems.append("the board build is 4 x 4")
         if self.grid.expire or self.grid.cell_expire:
             problems.append("the board does not expire waiting values yet")
+        if self.grid.watchdog or self.grid.cell_watchdog:
+            problems.append("the board has no watchdog yet (the simulator flags held cells as errors)")
         for cell, table in sorted(self.grid.rules.items()):
             try:
                 pair_config(table)
@@ -489,6 +527,8 @@ class Session:
             "depth": g.depth, "lost": g.lost,
             "expire": g.expire, "cell_expire": [[x, y, n] for (x, y), n in sorted(g.cell_expire.items())],
             "expired": g.expired,
+            "watchdog": g.watchdog, "cell_watchdog": [[x, y, n] for (x, y), n in sorted(g.cell_watchdog.items())],
+            "errors": [[t, code, c[0], c[1], d] for t, code, c, d in g.errors], "orphans": self.orphans(),
             "when_full": g.when_full, "stalled": g.deadlocked, "waited": g.waited,
             "feeds": self.feeds(),
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
@@ -538,6 +578,7 @@ class Session:
         return {"width": g.width, "height": g.height, "mode": g.mode,
                 "depth": g.depth, "expire": g.expire, "when_full": g.when_full,
                 "cell_expire": [[x, y, n] for (x, y), n in sorted(g.cell_expire.items())],
+                "watchdog": g.watchdog, "cell_watchdog": [[x, y, n] for (x, y), n in sorted(g.cell_watchdog.items())],
                 "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
@@ -565,6 +606,9 @@ class Session:
                 fresh.grid.links[key] = (strength, lean, missed)
         for x, y, n in data.get("cell_expire", []):
             fresh.set_cell_expire(x, y, n)
+        fresh.set_watchdog(data.get("watchdog", 0))
+        for x, y, n in data.get("cell_watchdog", []):
+            fresh.set_watchdog(n, x, y)
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
         fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3),

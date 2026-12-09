@@ -736,3 +736,13 @@ Study: `python3 -m examples.watchdog` (watchers only, nothing in the grid change
 - **The in/out count is an orphan detector, not a stall detector.** Flagging a cell when one side holds C or more values with no partner side fired on every stuck grid but also on 76 to 89 of the 89 healthy ones (values left unmatched at the end of a run are normal for these random rules). Use it as a report ("unmatched values at cell X side Y, count n") when a run settles, and as an early hint, not as the alarm. Combined with a held value on the same cell it names the root: cell, side, how many queued.
 - **Names the cell.** The watchdog flag carries the cell and the held side, so the host can show where the stall is, and a later give-up (drop and count the oldest held value) can be triggered from the same counter.
 - For the card: the sender already holds out_valid while in_ready is low, so the watchdog is one small counter per cell input side that counts clocks while out_valid and not in_ready, reset on any accepted arrival, flag on reaching W. Not built; the sentinel design in UniCell should be looked at first so Aether reuses it rather than inventing another.
+
+## 2026-12-09, watchdog and error flags built into the simulator (stalled-array step 3)
+
+Alan's decision: put the watchdog into the design; false flags are fine, they go to the host as error codes and the host corrects them.
+
+- `Grid(watchdog=W)` and `Grid.cell_watchdog[(x, y)]`: a cell that has had values held for it and taken nothing for W ticks raises one flag, code E_HELD (1), with tick, cell and the held sides. 0 is off (default). It only reports, the run is identical with it on or off (tested). One flag per quiet spell; taking an arrival re-arms it.
+- When the whole grid deadlocks (nothing can ever move) every held cell is flagged at once if its watchdog is on; no need to wait out W. The Session stops stepping on a deadlock, so this is how a whole-grid stall gets its flags.
+- E_ORPHAN (2): values still queued with no partner when the run settles; shown by the front end as "unmatched values left" (a report, not a stall).
+- Session: set_watchdog(ticks) / set_watchdog(ticks, x, y), clear_errors(), state() has watchdog, cell_watchdog, errors [tick, code, x, y, sides], orphans; saved and loaded with setups, kept across resize. Server paths /watchdog and /clearerrors. Front end: watchdog field next to expire (applies on change, no Apply press), a flag list with Clear flags, unmatched-values line. Board check says the board has no watchdog yet.
+- Not done: the give-up action (drop and count a held value, triggered by the watchdog), the RTL counter, error codes on the board's link, how the host's existing error-code scheme (UniCell) maps to these two codes.

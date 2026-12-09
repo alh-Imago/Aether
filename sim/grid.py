@@ -58,6 +58,8 @@ from collections import deque
 from dataclasses import dataclass
 
 PORTS = ("N", "E", "S", "W")
+E_HELD = 1    # error code: values held for a cell that took nothing for the watchdog time
+E_ORPHAN = 2  # error code: values left queued with no partner when the run settled
 START = "-"   # no history: injected from outside, or first arrival at a cell
 ANY = "*"     # rule matches any history
 LEAN_MIN, LEAN_MAX = -8, 7
@@ -136,7 +138,7 @@ class Event:
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait", port_turn="fixed"):
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait", port_turn="fixed", watchdog=0):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if depth < 1:
@@ -147,6 +149,13 @@ class Grid:
             raise ValueError("expire must be 0 (never) or more")
         self.expire = expire  # arrivals a waiting value survives
         self.cell_expire = {}  # (x, y) -> this cell's own number instead of the grid-wide one (0 = never)
+        if watchdog < 0:
+            raise ValueError("watchdog must be 0 (off) or more")
+        # Watchdog: a cell with a value held for it that takes nothing for this many ticks raises an
+        # error flag (code E_HELD) naming the cell and the held sides. It only reports; the grid is
+        # unchanged. A flag can be a false one (a late partner); the host sorts that out.
+        self.watchdog = watchdog
+        self.cell_watchdog = {}   # (x, y) -> its own number instead of the grid-wide one (0 = off)
         if port_turn not in ("fixed", "rotate"):
             raise ValueError("port_turn must be 'fixed' or 'rotate'")
         # Which port goes first when values reach one cell in the same tick. "fixed": N, E, S, W
@@ -193,6 +202,9 @@ class Grid:
         self.waited = 0    # packet-ticks spent suspended because a queue was full
         self.turn = {}
         self.ties = 0
+        self.quiet = {}     # cell -> ticks held with nothing taken
+        self.flagged = set()  # cells already flagged in this quiet spell
+        self.errors = []    # (tick, code, cell, detail), oldest first, kept to the last 200
         self.deadlocked = False  # nothing could be taken: every packet is waiting for space that never comes
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
@@ -266,6 +278,7 @@ class Grid:
                 self.turn[c] = (self.turn.get(c, 0) + 1) % len(PORTS)
         held = self._suspended(arrivals, senders) if self.when_full == "wait" else set()
         handled = 0
+        taken = set()
         kept, kept_by = [], []
         for i in order:
             cell, port, packet_history, value = arrivals[i]
@@ -278,10 +291,35 @@ class Grid:
                 continue
             self._handle(cell, port, packet_history, value)
             handled += 1
+            taken.add(cell)
+        held_by = self._watch(kept, taken)
         self.pending = kept + self.pending      # suspended ones go first, so order is kept
         self.senders = kept_by + self.senders
         self.deadlocked = bool(arrivals) and handled == 0 and len(kept) == len(arrivals)
+        if self.deadlocked:     # nothing can ever move again, so no need to wait out the watchdog
+            for cell, ports in held_by.items():
+                if (self.watchdog or self.cell_watchdog.get(cell)) and cell not in self.flagged:
+                    self._flag(cell, ports)
         self.tick += 1
+
+    def _watch(self, kept, taken):
+        """Count ticks a cell has had values held for it and taken none; flag at its limit."""
+        held = {}
+        for cell, port, _, _ in kept:
+            if port not in held.setdefault(cell, []):
+                held[cell].append(port)
+        self.quiet = {c: (0 if c in taken else self.quiet.get(c, 0) + 1) for c in held}
+        self.flagged &= {c for c, n in self.quiet.items() if n}
+        for cell, n in self.quiet.items():
+            limit = self.cell_watchdog.get(cell, self.watchdog)
+            if limit and n >= limit and cell not in self.flagged:
+                self._flag(cell, held[cell])
+        return held
+
+    def _flag(self, cell, ports):
+        self.flagged.add(cell)
+        self.errors.append((self.tick, E_HELD, cell, "".join(sorted(ports, key=PORTS.index))))
+        del self.errors[:-200]
 
     def _full(self, cell, port):
         """Would a value arriving on this side find a full queue and no partner?"""

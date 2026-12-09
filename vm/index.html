@@ -99,6 +99,7 @@
   <button id="forget" title="forget every learned link">Forget links</button>
   <label title="show 128 to 255 as negative numbers"><input type="checkbox" id="signed">signed</label>
   <span id="tick"></span>
+  <div id="errors" style="font:12px monospace;margin:4px 0"></div>
   <span style="flex:1"></span>
   <label>size <input type="number" id="w" min="1" max="12"> x <input type="number" id="h" min="1" max="12"></label>
   <select id="mode"><option value="path">history from path</option>
@@ -106,6 +107,7 @@
   <label title="how many values a waiting cell can queue">queue <input type="number" id="depth" min="1" max="64"></label>
   <label title="what a value does when the queue it needs is full: wait (the board does) or be dropped and counted. Press Apply">when full <select id="full"><option value="wait">wait</option><option value="drop">drop</option></select></label>
   <label title="drop a waiting value after this many other arrivals at its cell; 0 = never. Press Apply">expire <input type="number" id="expire" min="0" max="255"></label>
+  <label title="raise an error flag when a cell has a value held for it and takes nothing for this many ticks; 0 = off. It only reports, nothing in the grid changes">watchdog <input type="number" id="dog" min="0" max="255" style="width:3.5em"></label>
   <button id="resize">Apply</button>
   <select id="example"><option value="">load example...</option></select>
   <button id="save">Save</button>
@@ -213,6 +215,30 @@ options($("port"), [...PORTS.map(p => [p, p + " alone"]),
   ["*","each side alone"], ["**","any two sides"]]);
 options($("history"), [["*","any"], ...PORTS.map(p => [p,p]), ["-","none"]]);
 options($("op"), ["pass","add","sub","and","or","xor","ge"].map(o => [o, o === "ge" ? "pass if >=" : o]));
+
+const ERROR_NAMES = {1: "held: values held for this cell took nothing for the watchdog time", 2: "orphan"};
+function drawErrors() {
+  const box = $("errors"); box.textContent = "";
+  const orphans = (S.orphans || []).filter(o => !S.busy);
+  if (!S.errors.length && !orphans.length) return;
+  if (S.errors.length) {
+    const head = document.createElement("div");
+    head.textContent = `${S.errors.length} error flag(s), newest last (a flag can be a false one: a partner that was only late) `;
+    const clear = document.createElement("button"); clear.textContent = "Clear flags";
+    clear.onclick = () => call("/clearerrors", {});
+    head.appendChild(clear); box.appendChild(head);
+    S.errors.slice(-8).forEach(([t, code, x, y, d]) => {
+      const row = document.createElement("div");
+      row.textContent = `  E${code} tick ${t} cell ${x},${y} side ${d}: ${ERROR_NAMES[code] || ""}`;
+      box.appendChild(row);
+    });
+  }
+  if (orphans.length) {
+    const row = document.createElement("div");
+    row.textContent = "unmatched values left (E2): " + orphans.map(([x, y, side, n]) => `${x},${y} side ${side} x${n}`).join("; ");
+    box.appendChild(row);
+  }
+}
 
 async function call(path, body) {
   try {
@@ -349,6 +375,8 @@ function draw() {
   if (document.activeElement !== $("depth")) $("depth").value = S.depth;
   if (document.activeElement !== $("full")) $("full").value = S.when_full;
   if (document.activeElement !== $("expire")) $("expire").value = S.expire;
+  if (document.activeElement !== $("dog")) $("dog").value = S.watchdog;
+  drawErrors();
   $("tick").textContent = `tick ${S.tick}` + (S.stalled ? " (STALLED: values wait for space that never comes)" : S.busy ? " (busy)" : "") +
     (S.lost ? `, ${S.lost} lost to a full queue` : "") +
     (S.waited ? `, ${S.waited} packet-ticks waited for space` : "") +
@@ -580,6 +608,7 @@ $("reset").onclick = () => { stop(); call("/reset", {}); };
 $("clear").onclick = () => { stop(); if (confirm("Remove every rule?")) call("/clear", {}); };
 $("resize").onclick = () => { stop(); call("/resize",
   {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value, expire:$("expire").value, full:$("full").value}); };
+$("dog").onchange = () => call("/watchdog", {ticks: $("dog").value});
 $("example").onchange = e => {
   stop(); if (e.target.value) call("/example", {name:e.target.value}); e.target.value = "";
 };

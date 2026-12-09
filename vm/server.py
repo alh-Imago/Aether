@@ -51,6 +51,10 @@ def act(session, path, body):
             session.set_web_rules(body["fade"], body["seed"], body.get("commit"), body.get("pair_steer"))
     elif path == "/cellexpire":
         session.set_cell_expire(body["x"], body["y"], body.get("expire"))
+    elif path == "/watchdog":
+        session.set_watchdog(body.get("ticks"), body.get("x"), body.get("y"))
+    elif path == "/clearerrors":
+        session.clear_errors()
     elif path == "/store":
         session.store_context(body["name"])
     elif path == "/switch":
