@@ -35,15 +35,15 @@ class SimLink:
         self.lines.append("2 0")
 
 
-def play(link, pair=0):
+def play(link, pair=0, watch=0):
     with tempfile.TemporaryDirectory() as tmp:
         cmds = Path(tmp, "cmds.txt")
         cmds.write_text("\n".join(link.lines) + "\n")
         exe = Path(tmp, "tb")
         subprocess.run(
-            ["iverilog", "-g2012", f"-Ptb.PAIR={pair}", "-o", str(exe)]
+            ["iverilog", "-g2012", f"-Ptb.PAIR={pair}", f"-Ptb.WATCH={watch}", "-o", str(exe)]
             + [str(ROOT / f) for f in ("fpga/uart.v", "fpga/aether_cell.v",
-                                       "fpga/aether_pair_cell.v",
+                                       "fpga/aether_pair_cell.v", "fpga/aether_watch.v",
                                        "fpga/aether_board.v",
                                        "tests/rtl/tb_board.v")], check=True)
         run = subprocess.run(["vvp", str(exe), f"+cmds={cmds}"], check=True,

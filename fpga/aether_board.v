@@ -8,6 +8,10 @@
 //   'C' cell addr d2 d1 d0    write a cell's config (see aether_cell.v)
 //   'P' cell port value       send a packet into any cell port, no history
 //   'Q'                       -> 'q' once the grid is idle, 'b' if still busy
+//   'D' limit shift           watchdog (WATCH=1, pair cells): flag a cell blocked for `limit`
+//                             scanner laps (0 = off, 1..3), one visit per 2^shift clocks
+//   'F'                       -> 'f' lo hi: one flag bit per cell (cell 0 = bit 0), any time
+//   'X'                       forget the flags
 //   'L' cell entry            -> 'l' strength lean passed-over, a learned link,
 //                             once the grid is idle (lean as four bits)
 // Traffic test (two on-chip packet sources, channel 0 and 1):
@@ -25,7 +29,7 @@
 module aether_board #(
     parameter W = 4, parameter H = 4, parameter DIV = 234,
     parameter BUSY_BITS = 24, parameter GAP = 2700000,
-    parameter PAIR = 0
+    parameter PAIR = 0, parameter WATCH = 0
 ) (
     input  wire       clk,
     input  wire       uart_rx,
@@ -54,11 +58,13 @@ module aether_board #(
     reg [23:0] gap = 0;
     reg        do_cfg = 0, do_pkt = 0, do_rst = 0, do_id = 0, do_q = 0;
     reg        do_gen = 0, do_start = 0, do_stat = 0, do_peek = 0;
+    reg        do_dog = 0, do_flags = 0, do_clearf = 0;
     wire [71:0] next_args = {args[63:0], rb};
 
     always @(posedge clk) begin
         do_cfg <= 0; do_pkt <= 0; do_rst <= 0; do_id <= 0; do_q <= 0;
         do_gen <= 0; do_start <= 0; do_stat <= 0; do_peek <= 0;
+        do_dog <= 0; do_flags <= 0; do_clearf <= 0;
         if (rbv) begin
             gap <= 0;
             if (need == 0) begin
@@ -67,6 +73,9 @@ module aether_board #(
                     "C": need <= 4'd5;
                     "P": need <= 4'd3;
                     "L": need <= 4'd2;
+                    "D": need <= 4'd2;
+                    "F": do_flags <= 1;
+                    "X": do_clearf <= 1;
                     "G": need <= 4'd9;
                     "T": do_start <= 1;
                     "S": do_stat <= 1;
@@ -83,6 +92,7 @@ module aether_board #(
                     if (cmd == "P") do_pkt <= 1;
                     if (cmd == "G") do_gen <= 1;
                     if (cmd == "L") do_peek <= 1;
+                    if (cmd == "D") do_dog <= 1;
                 end
             end
         end else if (need != 0) begin
@@ -170,7 +180,7 @@ module aether_board #(
     wire [11:0] ih [0:N-1];
     wire [7:0]  od [0:N-1];
     wire [2:0]  oh [0:N-1];
-    wire [N-1:0] cell_busy, fade_busy;
+    wire [N-1:0] cell_busy, fade_busy, c_waiting, c_took;
     wire [10:0]  peek_of [0:N-1];
     reg          peek_pending = 0;
     reg  [7:0]   peek_cell = 0;
@@ -195,7 +205,7 @@ module aether_board #(
                     .in_data(id[C]), .in_hist(ih[C]),
                     .out_valid(ov[C]), .out_ready(ordy[C]),
                     .out_data(od[C]), .out_hist(oh[C]),
-                    .busy(fade_busy[C]), .peek(peeking),
+                    .busy(fade_busy[C]), .waiting(c_waiting[C]), .took(c_took[C]), .peek(peeking),
                     .peek_addr(peek_addr), .peek_data(peek_of[C]),
                     .cfg_data(cfg_data));
             end else begin : g_match
@@ -208,6 +218,8 @@ module aether_board #(
                     .out_data(od[C]), .out_hist(oh[C]),
                     .cfg_data(cfg_data[19:0]));
                 assign fade_busy[C] = 1'b0;
+                assign c_waiting[C] = 1'b0;
+                assign c_took[C] = 1'b0;
                 assign peek_of[C] = 11'd0;
             end
             assign cell_busy[C] = |ov[C] | fade_busy[C];
@@ -245,6 +257,19 @@ module aether_board #(
         end
     end
     endgenerate
+
+    // ---- watchdog: one scanner for the whole grid (see aether_watch.v) ------
+    wire [N-1:0] flags;
+    reg  [1:0]   dog_limit = 0;
+    reg  [3:0]   dog_shift = 0;
+    reg          flags_pending = 0;
+    generate if (WATCH && PAIR) begin : g_watch
+        always @(posedge clk) if (do_dog) begin dog_limit <= args[9:8]; dog_shift <= args[3:0]; end
+        aether_watch #(.N(N)) dog (.clk(clk), .rst(grid_rst), .waiting(c_waiting), .took(c_took),
+                                   .limit(dog_limit), .shift(dog_shift), .clear(do_clearf), .flags(flags));
+    end else begin : g_nowatch
+        assign flags = {N{1'b0}};
+    end endgenerate
 
     // ---- replies and grid outputs ----------------------------------------
     reg [7:0]  pick;
@@ -291,6 +316,7 @@ module aether_board #(
         edge_take <= 0;
         if (do_rst) begin rst_pending <= 1; q_pending <= 0; end
         if (do_id) id_pending <= 1;
+        if (do_flags) flags_pending <= 1;
         if (do_stat) stat_pending <= 1;
         if (do_peek) begin
             peek_pending <= 1;
@@ -312,6 +338,8 @@ module aether_board #(
             buffer <= "r"; left <= 1; rst_pending <= 0;
         end else if (id_pending) begin
             buffer <= {8'(H), 8'(W), PAIR ? 8'("L") : 8'("E"), 8'("A")}; left <= 5'd4; id_pending <= 0;
+        end else if (flags_pending) begin
+            buffer <= {flags[15:8], flags[7:0], "f"}; left <= 3; flags_pending <= 0;
         end else if (stat_pending) begin
             // reversed here because the low byte goes first
             buffer <= {total[7:0], total[15:8], ok[1][7:0], ok[1][15:8],

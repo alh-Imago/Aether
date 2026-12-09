@@ -755,3 +755,19 @@ Alan's design: one scanner runs the timer side, the cells do not. A cell only (1
 - `python3 -m examples.scanner`, 300 random 4x4 grids per row: every stuck grid was flagged (211 of 211 at depth 4, 2 of 2 at depth 8) at W=1, 2 and 3 laps; false alarms 0 on 89 and 298 healthy grids, with one false flag at W=1 on the slow feed (one value every 3 ticks). Time to first flag: about a lap and a half to two laps for W=1 on a fast feed (22 ticks), plus 16 ticks per extra lap.
 - Because a cell has to be blocked AND have taken nothing across a whole lap, the scanner is steadier than the per-tick watchdog (which false-flagged at W=1). W=1 lap is a good default.
 - Cost on a card, estimate only: per cell one "took data" bit (set by the cell, cleared by the scanner), plus one shared scan pointer and a strikes store of a bit or two per cell in the scanner. Growing the array lengthens the lap, not the cell logic.
+
+## 2026-12-09, what the scanner watchdog costs in a real build (4x4 pair board, Tang Nano 20K)
+
+Open flow (yowasp yosys + nextpnr-himbaechel, `synth_gowin -nowidelut`, 27 MHz constraint), synthesis and place and route only, nothing loaded on a card. Same seed, same 4x4 pair board, with and without `WATCH=1`:
+
+| | LUT4 (of 20736) | ALU | DFF | RAM16 (of 648) | Fmax (27 needed) |
+|---|---|---|---|---|---|
+| Pair board now (links, fade, queues) | 11362 | 1810 | 2111 | 400 | 51 MHz |
+| plus scanner watchdog | 11654 | 1858 | 2204 | 400 | 51 MHz |
+| difference | +292 (2.6%) | +48 | +93 | 0 | none |
+
+- About 18 LUT4 and 6 flip-flops per cell. More than the 1% I estimated (about 160 LUT4): the scanner is small (flag, progress and strike bits, a 4-bit pointer, a 15-bit divider), but the board also gained three commands (D set, F read flags, X clear) and a 3-byte reply, and each cell now exports two wires. No RAM, no clock speed lost.
+- Built: `fpga/aether_watch.v` (the scanner), `waiting` and `took` outputs on `aether_pair_cell`, board commands `D limit shift`, `F` (-> `f` lo hi, one flag bit per cell), `X`; `WATCH` parameter (default 0, so the existing board is unchanged); `WATCH=1 fpga/build_tang.sh pair`.
+- `limit` 1 to 3 laps, `shift` 0 to 15 so one visit every 2^shift clocks. On a card a lap at shift 0 is only 16 clocks, far shorter than a legitimate wait for a neighbour, so the useful shifts are about 8 to 12 (a lap of 0.1 to 2.4 ms at 27 MHz); the simulator's tick-per-visit setting is shift 0 and is a different scale. The first setting to try on the card is limit 2, shift 10 (about 1.2 ms to a flag).
+- Tested in iverilog: the module alone (blocked cell flagged after its laps, busy cell never, off, slow scan, clear) and on the board with a real stall: nine values into one side of a pair give flag bit 0, three values give none, and the build without the watchdog gives none. The rest of the board and cell tests still ran against the changed cell (see the test run).
+- Not done: host code (a `watch()` call and mapping flag bits to error code E_HELD with the cell), the give-up action, picking limit and shift on a real card.

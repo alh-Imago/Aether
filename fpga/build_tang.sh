@@ -2,6 +2,7 @@
 # Build the 4 x 4 Aether board design for the Tang Nano 20K.
 #   fpga/build_tang.sh         match cells (the first board design)
 #   fpga/build_tang.sh pair    where-and-when cells (pairs, queues, turning)
+#   WATCH=1 fpga/build_tang.sh pair   the same plus the scanner watchdog (aether_watch.v)
 # Needs yosys, nextpnr-himbaechel-gowin (or yowasp-) and gowin_pack.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); OUT=$HERE/build
@@ -17,9 +18,9 @@ PNR=$(command -v nextpnr-himbaechel || command -v nextpnr-himbaechel-gowin || co
 PACK=$(command -v gowin_pack) || { echo "gowin_pack not found"; exit 1; }
 mkdir -p "$OUT"; cd "$OUT"
 rm -f $NAME.json ${NAME}_routed.json ${NAME}_report.json $NAME.fs
-cp "$HERE/uart.v" "$HERE/aether_cell.v" "$HERE/aether_pair_cell.v" "$HERE/$TOP.v" "$HERE/$TOP.cst" .
+cp "$HERE/uart.v" "$HERE/aether_cell.v" "$HERE/aether_pair_cell.v" "$HERE/aether_watch.v" "$HERE/$TOP.v" "$HERE/$TOP.cst" .
 echo "== 1/3 synthesis =="
-$YS -q -l ${NAME}_synth.log -p "read_verilog -sv uart.v aether_cell.v aether_pair_cell.v $TOP.v; chparam -set PAIR $PAIR $TOP; synth_gowin -nowidelut -top $TOP -json $NAME.json"
+$YS -q -l ${NAME}_synth.log -p "read_verilog -sv uart.v aether_cell.v aether_pair_cell.v aether_watch.v $TOP.v; chparam -set PAIR $PAIR -set WATCH ${WATCH:-0} $TOP; synth_gowin -nowidelut -top $TOP -json $NAME.json"
 if grep -q "found logic loop" ${NAME}_synth.log; then echo "combinational loop, see $OUT/${NAME}_synth.log"; exit 1; fi
 echo "== 2/3 place and route =="
 $PNR --device "$DEVICE" --vopt family=GW2A-18C --vopt cst=$TOP.cst --seed 1 --freq 27 \

@@ -3,11 +3,12 @@
 // as a reply tag, "2 00" wait for the four identify bytes, "3 00" pause.
 module tb;
     parameter PAIR = 0;
+    parameter WATCH = 0;
     localparam DIV = 8;
     reg clk = 0; always #5 clk = ~clk;
     reg rx = 1;
     wire tx; wire [5:0] led_n;
-    aether_board #(.DIV(DIV), .BUSY_BITS(14), .GAP(2000), .PAIR(PAIR)) dut (
+    aether_board #(.DIV(DIV), .BUSY_BITS(14), .GAP(2000), .PAIR(PAIR), .WATCH(WATCH)) dut (
         .clk(clk), .uart_rx(rx), .uart_tx(tx), .led_n(led_n));
 
     wire [7:0] got; wire gotv;
@@ -21,6 +22,7 @@ module tb;
         else if (got == "o") skip = 3;
         else if (got == "s") skip = 15;
         else if (got == "l") begin skip = 3; done = done + 1; end
+        else if (got == "f") begin skip = 2; done = done + 1; end
         else if (got == "q" || got == "b" || got == "r") done = done + 1;
     end
 

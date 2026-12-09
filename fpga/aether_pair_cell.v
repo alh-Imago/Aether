@@ -57,6 +57,8 @@ module aether_pair_cell (
     output reg  [7:0]  out_data,
     output reg  [2:0]  out_hist,
     output wire        busy,
+    output wire        waiting,    // a value is offered and this cell is not taking it
+    output wire        took,       // pulses when an arrival is taken
     input  wire        peek,
     input  wire [4:0]  peek_addr,
     output wire [10:0] peek_data
@@ -118,6 +120,8 @@ module aether_pair_cell (
     wire       free = out_valid == 4'd0;
     wire       take = any && free && !sweeping;
     assign in_ready = take ? (4'd1 << port) : 4'd0;
+    assign waiting = (|in_valid) && !take;
+    assign took    = take;
 
     wire [7:0] value = in_data[port*8 +: 8];
     wire [2:0] hist  = in_hist[port*3 +: 3];
