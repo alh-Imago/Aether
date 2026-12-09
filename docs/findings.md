@@ -850,3 +850,16 @@ Same test as above with Defoe added (Robinson Crusoe and the full Moll Flanders 
 
 - Full-count word pairs beat word counts from 20 words on in both directions: +3 at 20, +5 to +7 at 40, +7 to +10 at 80. The effect is steady across three runs (three authors both ways, four authors both ways).
 - The 3-bit weighted web follows when trained on the shorter book (63 against 66) but falls behind when trained on the longer book (64 against 73 at 80 words, and below word counts at 40 and 80). Its score is an unnormalised sum, so a context with a bigger web (more training text) gets more points; that is the flaw already on the todo, and this is where it shows. The fix (normalise by web size or use probabilities from strength and lean) matters more than the earlier tests suggested.
+
+## 2026-12-09, a score that does not favour a big web (`vm/scoring.py`)
+
+`web_score`: turn each pair's strength back into a rough count (2 to the strength minus 1), score the stream as a log-likelihood out of the context's total, with a small smoothing for unseen pairs. A context with a bigger web spreads its probability over more pairs, so size gives no free points. Same four-author cross-book test (3-bit web only, no counts kept), 4000 trials a cell:
+
+| stream words | train short, test long: weighted sum / web NB / full bigrams | train long, test short: weighted sum / web NB / full bigrams |
+|---|---|---|
+| 20 | 49 / 49 / 50 | 55 / 57 / 56 |
+| 40 | 56 / 54 / 57 | 59 / 63 / 64 |
+| 80 | 63 / 61 / 66 | 64 / 72 / 73 |
+
+- The collapse is gone: trained on the longer book, 80 words now 72% against 64% (full counts 73%, word counts 66%). Trained on the shorter book it is 61% against 63% for the old sum (full counts 66%), so with little training text the log-scale quantising of counts costs a few points. Overall the 3-bit web with this score gets within 1 to 5 points of full-count bigrams, and is 4 to 6 points ahead of word counts at 80 words in one direction and 5 behind in the other.
+- Session.match still uses shared-over-union; replacing it with this score (and a "no clear best" margin) is the next change, to be agreed because it changes what the Switch to best match button does.

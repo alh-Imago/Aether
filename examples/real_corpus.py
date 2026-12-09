@@ -16,6 +16,7 @@ from collections import Counter
 from math import log
 
 from vm.ingest import names_from, web_from
+from vm.scoring import web_score
 
 CHAPTERS = {"C": (17, 73), "databases": (74, 112), "matrices": (113, 156), "graphics": (157, 188),
             "distributions": (219, 263), "linear": (264, 294), "hypothesis": (295, 324),
@@ -67,10 +68,12 @@ def score(m, kept, how, V):
         return len(k & set(m["web"])) / max(1, len(k | set(m["web"])))
     if how == "weighted":
         return sum(m["web"][p][0] + (m["web"][p][1] > 0) for p in pairs if p in m["web"])
+    if how == "web NB":
+        return web_score(m["web"], pairs, V)
     return sum(log((m["pairs"][p] + 0.1) / (m["from"][p[0]] + 0.1 * V)) for p in pairs)
 
 
-METHODS = ("bag NB", "bag overlap", "unordered", "ordered", "weighted", "bigram NB")
+METHODS = ("bag NB", "bag overlap", "unordered", "ordered", "weighted", "web NB", "bigram NB")
 
 
 def run(data, names, models, L, rng, n=60, shuffled=False):
