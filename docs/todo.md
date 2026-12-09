@@ -97,3 +97,5 @@ Later
 - [x] (2026-12-09, untried on a real card) CLI: put the board commands (host/aether_host.py: configure, send, read links, watchdog D/F/X) behind the same command names so the page and the CLI only issue commands when a card is attached.
 - [~] On the real card: connect, run and check work (SAME, 2026-12-09). Still to try: the stall path and flags (needs the WATCH=1 build).
 - [ ] Next: calibrate and clear best as commands that work on the simulator or the card (the matcher and jobs stay on the host; on the card the pairs of a stream are known from what was sent).
+- [ ] Try `target card` + `job` and `calibrate` on the real card (only the stand-in so far); time a 180-stream calibration.
+- [ ] Learning jobs on the card need the pairs and answers per join: not possible with today's board (no pair report).

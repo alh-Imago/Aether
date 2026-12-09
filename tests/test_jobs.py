@@ -228,3 +228,16 @@ class CalibrationTests(unittest.TestCase):
         self.assertTrue(all(int(s["tokens"][0][1:]) >= 250 for s in a))
         with self.assertRaises(ValueError):
             jobs.holdout(words[:10], "x", length=20)
+
+
+class FrozenMeansFrozenTests(unittest.TestCase):
+    def test_scores_do_not_depend_on_which_context_the_job_names(self):
+        # a stream that repeats one pair reaches the save-point strength; that must not reach the web that scores it
+        s = session()
+        jobs.import_context(s, context(names=[["door", 9], ["key", 4], ["boot", 3]], web=[["key", "door", 7, -8]]))
+        streams = [["key", "boot"] * 8, ["door", "key"] * 8]
+        by_a = jobs.run_job(s, job(*streams, context="a"))
+        by_b = jobs.run_job(s, job(*streams, context="b"))
+        for x, y in zip(by_a["streams"], by_b["streams"]):
+            self.assertEqual(x["scores"], y["scores"])
+        self.assertEqual(s.contexts["a"]["web"], [["door", "key", 5, 3]])

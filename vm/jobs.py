@@ -164,11 +164,34 @@ def _lanes(session):
                      "or give edges")
 
 
-def run_job(session, job, raw=False):
+def _run_on_card(work, card, edges, known):
+    """One stream through the board, a pair at a time: the earlier value, then the later. The board does not
+    say which pairs met, so the live map is the adjacent pairs of the stream. Returns the values sent."""
+    card.stale = True                          # rules again, which also starts the board's links fresh
+    work.card_stalled = False
+    pairs = list(zip(known, known[1:]))
+    work.live_map = set(pairs)
+    sent = 0
+    for i, (first, second) in enumerate(pairs):
+        work.queue(edges[0], [first])
+        work.queue(edges[1], [second])
+        note = card.run(work, sync=i == len(pairs) - 1)
+        sent += 2
+        if note:                               # stalled: the rest of the stream is not sent
+            work.card_stalled = True
+            work.queues = {}
+            break
+    return sent
+
+
+def run_job(session, job, raw=False, card=None):
     """Put every stream of the job through the cells and give back an aether-reply. The session itself is
     not disturbed (the work is done on a copy); with learn true the learned context is also stored back in
     the library under its name and returned in the reply."""
     check_job(job)
+    if card is not None and job.get("learn", False):
+        raise ValueError("a learning job cannot run on the card: the board does not say which pairs met or what "
+                         "they answered, so the web could not be counted. Run it on the simulator, or freeze the web")
     work = copy.deepcopy(session)
     if raw:
         work.calibration = None                # the scores as the model gives them, for calibrate
@@ -184,6 +207,8 @@ def run_job(session, job, raw=False):
             work.contexts[name] = work._snap()
         snap = work.contexts[name]
     work.pending, work.web_missed = {}, {}
+    if not job.get("learn", False):
+        work.web_commit, work.web_fade = 0, 0   # frozen: nothing the cells count may reach the web that scores them
     work.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))
     work.web = {(a, b): [s, l] for a, b, s, l in snap["web"]}
     work.active = name
@@ -210,22 +235,27 @@ def run_job(session, job, raw=False):
             else:
                 unknown.append([i, token])
         before = set(work.web)
-        work.queue(edges[0], known[:-1])
-        work.queue(edges[1], known[1:])
-        limit = 200 + 40 * len(known)
-        t0, spent = work.grid.tick, 0
-        while work.busy() and spent < limit:
-            work.step()
-            spent += 1
+        if card is None:
+            work.queue(edges[0], known[:-1])
+            work.queue(edges[1], known[1:])
+            limit = 200 + 40 * len(known)
+            t0, spent = work.grid.tick, 0
+            while work.busy() and spent < limit:
+                work.step()
+                spent += 1
+            ticks = work.grid.tick - t0
+        else:
+            ticks = _run_on_card(work, card, edges, known)
         ranked = work.match()
         pairs = [[a, b, *(work.pending.get((a, b)) or work.web.get((a, b)) or (0, 0)), (a, b) in before]
                  for a, b in sorted(work.live_map)]
         entry = {"id": str(s["id"]), **({"truth": s["truth"]} if "truth" in s else {}), "tokens": len(s["tokens"]), "unknown": unknown, "pairs": pairs,
                  "scores": [[m["name"], m["score"]] for m in ranked],
                  "best": next((m["name"] for m in ranked if m["best"]), None),
-                 "ticks": work.grid.tick - t0, "finished": not work.busy(), "stalled": bool(work.grid.deadlocked),
+                 "ticks": ticks, "finished": not work.busy() if card is None else not work.queues,
+                 "stalled": bool(work.grid.deadlocked) if card is None else bool(work.card_stalled),
                  "errors": [[code, c[0], c[1], d] for t, code, c, d in work.grid.errors],
-                 "orphans": work.orphans()}
+                 "orphans": work.orphans() if card is None else []}
         if learn:
             work.commit()                      # each stream ends with a save point
         streams.append(entry)
@@ -255,7 +285,7 @@ def holdout(tokens, truth, streams=100, length=60, start=0.0, stop=1.0, seed=7):
     return out
 
 
-def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20):
+def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None):
     """Learn from labelled held-out streams what a score lead is worth, and store it in the session.
 
     Every stream of every job needs a "truth" (its own, or the job's). They are run frozen, on the
@@ -276,7 +306,7 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20):
     for job in job_files:
         check_job(job)
         job = {**job, "learn": False}
-        reply = run_job(session, job, raw=True)
+        reply = run_job(session, job, raw=True, card=card)
         for stream, sent in zip(reply["streams"], job["streams"]):
             truth = sent.get("truth", job.get("truth"))
             if truth not in session.contexts:

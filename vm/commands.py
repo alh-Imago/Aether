@@ -18,6 +18,10 @@ def act(session, path, body, card=None):
     """
     if card is not None and path in CARD_OWN:
         return _on_card(session, path, body, card)
+    if card is not None and path == "/job":
+        return jobs.run_job(session, body["job"], card=card)
+    if card is not None and path == "/calibrate":
+        return jobs.calibrate(session, body["jobs"], float(body.get("target", 0.9)), card=card)
     result = _act(session, path, body)
     if card is not None and path in RULES_CHANGE:
         card.stale = True

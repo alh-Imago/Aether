@@ -164,3 +164,63 @@ class CardCommandLineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobsOnTheCardTests(unittest.TestCase):
+    def library(self):
+        from vm import jobs
+        s = Session()
+        act(s, "/example", {"name": "learning link"})
+        s.set_context("door = 9\nkey = 4\nboot = 3")
+        s.web = {("door", "key"): [5, 3]}
+        s.store_context("a")
+        jobs.import_context(s, {"format": "aether-context", "version": 1, "name": "b",
+                                "names": [["door", 9], ["key", 4], ["boot", 3]],
+                                "web": [["key", "door", 7, -8], ["door", "key", 1, 1]]})
+        return s
+
+    def job(self, streams, **kw):
+        return {"format": "aether-job", "version": 1, "id": "j", "context": "a",
+                "streams": [{"id": f"s{i}", "tokens": t} for i, t in enumerate(streams)], **kw}
+
+    def test_a_job_on_the_card_answers_as_on_the_simulator(self):
+        from vm import jobs
+        s = self.library()
+        board = FakeBoard(s)
+        card = Card(board)
+        job = self.job([["door", "key", "boot"], ["key", "door"], ["door", "lock", "key"]])
+        on_sim = jobs.run_job(s, job)
+        on_card = jobs.run_job(s, job, card=card)
+        for a, b in zip(on_sim["streams"], on_card["streams"]):
+            # the pairs and the scores agree; a pair's strength and lean on the card are the web's own, not what
+            # the cells made of it, so those two numbers are not compared
+            self.assertEqual(([x[:2] + x[4:] for x in a["pairs"]], a["scores"], a["best"], a["unknown"]),
+                             ([x[:2] + x[4:] for x in b["pairs"]], b["scores"], b["best"], b["unknown"]))
+        self.assertTrue(all(x["finished"] and not x["stalled"] for x in on_card["streams"]))
+        self.assertEqual(board.loads, 3)               # the rules went in fresh for every stream
+        self.assertEqual(s.queues, {})
+
+    def test_the_same_commands_reach_the_card_through_act(self):
+        s = self.library()
+        card = Card(FakeBoard(s))
+        reply = act(s, "/job", {"job": self.job([["door", "key"]])}, card)
+        self.assertEqual(reply["streams"][0]["pairs"][0][:2], ["door", "key"])
+
+    def test_a_learning_job_is_refused_on_the_card(self):
+        s = self.library()
+        with self.assertRaises(ValueError) as e:
+            act(s, "/job", {"job": self.job([["door", "key"]], learn=True)}, Card(FakeBoard(s)))
+        self.assertIn("simulator", str(e.exception))
+
+    def test_calibration_gives_the_same_on_the_card(self):
+        s = self.library()
+        streams = ([{"id": f"a{i}", "truth": "a", "tokens": ["door", "key"]} for i in range(12)]
+                   + [{"id": f"b{i}", "truth": "b", "tokens": ["key", "door"]} for i in range(12)])
+        job = {"format": "aether-job", "version": 1, "id": "c", "context": "a", "streams": streams}
+        from vm import jobs
+        sim_report = jobs.calibrate(s, [job])
+        sim_cal = dict(s.calibration)
+        s.calibration = None
+        card_report = jobs.calibrate(s, [job], card=Card(FakeBoard(s)))
+        self.assertEqual(card_report, sim_report)
+        self.assertEqual(s.calibration, sim_cal)

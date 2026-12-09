@@ -56,5 +56,9 @@ contexts; the card follows it (`vm/card.py`).
   with `WATCH=1 fpga/build_tang.sh pair`. `card connect --shift N` sets how often the scanner visits.
 - Names, the web, matching and jobs stay on the computer: the board works on numbers and has no command to
   write link state. `serve` with the card as target makes the page drive the card too.
+- `job` and `calibrate` go to the card too when it is the target: each stream is sent as pairs, one packet at a
+  time, with the rules loaded fresh for every stream (a few hundred bytes of config each, so a batch is slower than
+  on the simulator). The scores match the simulator's, but a pair's strength and lean in the reply are the web's own,
+  because the board does not say which pairs met. A learning job (`"learn": true`) is refused on the card.
 - Checked against a stand-in that speaks the board's serial protocol (`tests/fake_board.py`), not against a real
   card yet. The board's own logic is covered by the RTL tests.

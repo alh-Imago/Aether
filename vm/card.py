@@ -69,8 +69,10 @@ class Card:
             raise RuntimeError("bad reply to reset")
 
     # ---- traffic ----------------------------------------------------------------------------
-    def run(self, session, limit=None):
-        """Send the values queued in the session, one at a time. Returns a note, or None if all went well."""
+    def run(self, session, limit=None, sync=True):
+        """Send the values queued in the session, one at a time. Returns a note, or None if all went well.
+        With sync False the link and flag reads are left for a later run: a batch of many small runs (a job)
+        then does them once at the end."""
         if self.stale:
             self.load(session)
         sent, note, stalled = 0, None, False
@@ -86,9 +88,10 @@ class Card:
                 note = f"the card is stalled after {sent} value(s); {sum(map(len, session.queues.values()))} left queued"
                 stalled = True
                 break
-        if not stalled:                      # the board answers a link read only once it is idle
-            session.grid.links = read_links(self.link, session)
-        self._flags(session, wait=0.5 if stalled and self.limit else 0.0)
+        if sync or stalled:
+            if not stalled:                  # the board answers a link read only once it is idle
+                session.grid.links = read_links(self.link, session)
+            self._flags(session, wait=0.5 if stalled and self.limit else 0.0)
         return note
 
     def _collect(self, session):
