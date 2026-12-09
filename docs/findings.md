@@ -330,3 +330,11 @@ bitstreams are refused.
 - Estimate, not built: 5 x 5 would be about 85% of LUT4 and 96% of RAM16, so
   4 x 4 is the sensible Tang size with every feature in every cell.
 
+## 2026-12-09, links run on Alan's Tang: ALL PASS
+
+His build: LUT4 11392 / 20736, ALU 2010, DFF 2112, RAM16 400 / 648, Fmax 56 MHz.
+All 12 example jobs, 3 link jobs and 5 order jobs matched the simulator. Links
+read back from the card: N>W 3/+3; N>W 3/-3; after the fade-and-return job
+E>S 6/+6 and N>W 3/+5. Speed with no fading link is unchanged: 3 clocks per
+pair, 8.99 million pairs/s, nothing lost. Speed with fading not yet measured.
+

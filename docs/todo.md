@@ -17,7 +17,8 @@ Next
 - [ ] Links: tune the strength needed and fade rate by trying them.
 - [ ] A larger model: relating things that arrive at different cells.
 - [x] Weighted links in the hardware cell; Tang cost measured (2026-12-08).
-- [ ] Run the link jobs on Alan's Tang.
+- [x] Run the link jobs on Alan's Tang (2026-12-09, all pass).
+- [ ] Measure speed with fading links (expect about 20 clocks more per firing).
 - [ ] Kintex build: same cell, new wrapper (the card has JTAG only, no UART).
 - [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
