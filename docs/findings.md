@@ -469,3 +469,30 @@ opposite leans tie and the matcher cannot tell them apart; that would need lean
 agreement in the score. The matcher runs when asked, not on its own; running it
 every N joins is easy but would switch tables under a running job.
 
+### Where the context lives when it goes to a card (2026-12-09, from reading the code)
+
+Today the board holds only the rule table and, per cell, the learned links
+(strength, lean, passed-over), all numbers. Names, the table of meanings, the
+web, the live map and the stored contexts exist only in the PC program
+(vm/session.py). That fits the design: translation is at the edges, so the card
+never needs the table.
+
+What would be needed to use them with a card, in order of effort:
+1. Names at the edges in the host program: host/pairs.py takes `EDGE=VALUE` as
+   numbers only, and its setup loader ignores the context. Small.
+2. The web needs pair tallies, but a cell link is per route and the 'L' command
+   only reads it. The host already replays the traffic in the simulator to check
+   the board; the same replay can build the tally and the live map. No board
+   change.
+3. Seeding a card cell from the web needs a way to write a link's strength and
+   lean. There is none: writing a linked entry makes the cell forget what it had
+   learned. A new command (and a little cell logic) is needed.
+4. Matching and switching are host-side and need nothing on the card as long as
+   the rule set is the same in every context. If a context carries its own rule
+   set (todo), switching means rewriting the rules.
+
+Interfaces today: the simulator has the web front end (python3 -m vm.server,
+--port, --no-browser) and the Session class in Python; there is no command-line
+simulator. The board has command-line programs (python3 -m host.pairs, and
+host.traffic).
+
