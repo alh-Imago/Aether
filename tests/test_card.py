@@ -115,6 +115,28 @@ class OlderBuildTests(unittest.TestCase):
         self.assertNotIn("D", board.sent)
 
 
+class StrayBytesTests(unittest.TestCase):
+    def test_leftovers_from_the_board_are_cleared_before_a_reload(self):
+        s, board, card = setup("running total")
+        act(s, "/send", {"inputs": {"W2": ["1"]}}, card)
+        act(s, "/run", {}, card)
+        board.outbuf += b"\x6f\x01\x02"             # a late output packet nobody read
+        card.stale = True
+        act(s, "/send", {"inputs": {"W2": ["2"]}}, card)
+        act(s, "/run", {}, card)
+        self.assertEqual(card.stray, 3)
+        self.assertEqual(values(s, "E2")[-1], 2)
+        self.assertIn("3 stray", card.status(s))
+
+    def test_a_wrong_reply_to_reset_says_what_arrived(self):
+        s, board, card = setup("running total")
+        card.drain()
+        board.do_R = lambda _: setattr(board, "outbuf", board.outbuf + b"qz")
+        with self.assertRaises(RuntimeError) as e:
+            card.reset()
+        self.assertIn("71 7a", str(e.exception))
+
+
 class CardCommandLineTests(unittest.TestCase):
     def go(self, s, board_card, *lines):
         env, out = {"card": board_card, "use": True}, []

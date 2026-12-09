@@ -31,6 +31,7 @@ class Card:
         self.shift = shift         # watchdog: one scanner visit per 2**shift clocks
         self.limit = 0
         self.count = 0             # outputs seen, used as their "tick" (the card has no tick to read)
+        self.stray = 0             # bytes found waiting from the board at a reload or reset, and thrown away
         identify(link)
         self.has_flags = self._probe_flags()
 
@@ -56,17 +57,38 @@ class Card:
             raise ValueError("this setup cannot go on the card: " + "; ".join(problems))
         if (session.grid.width, session.grid.height) != (W, H):
             raise ValueError(f"the card is {W} x {H}: set the grid to match")
+        self.stray += self.drain()                 # anything still arriving belongs to the run before
         self.link.write(load_frames(session.grid, pair_config))
-        self.reset()
+        self.reset(drain=False)
         self.stale = False
         session.grid.links = {}                    # a load starts the board's links fresh
         if self.limit:
             self.watchdog(self.limit, self.shift)  # a load must not lose the watchdog setting
 
-    def reset(self):
+    def drain(self, quiet=0.03):
+        """Read and throw away whatever the board still has to say. Returns how many bytes."""
+        n = 0
+        while True:
+            try:
+                self.link.read(1, timeout=quiet)
+            except TimeoutError:
+                return n
+            n += 1
+
+    def reset(self, drain=True):
+        if drain:
+            self.stray += self.drain()
         self.link.write(b"R")
-        if self.link.read(1) != b"r":
-            raise RuntimeError("bad reply to reset")
+        got = self.link.read(1)
+        if got != b"r":
+            more = b""
+            for _ in range(8):
+                try:
+                    more += self.link.read(1, timeout=0.05)
+                except TimeoutError:
+                    break
+            raise RuntimeError(f"bad reply to reset: the board sent {(got + more).hex(' ')} instead of 72 "
+                               f"('r'); {self.stray} stray byte(s) were thrown away before this")
 
     # ---- traffic ----------------------------------------------------------------------------
     def run(self, session, limit=None, sync=True):
@@ -155,4 +177,5 @@ class Card:
         n = len(linked_entries(session))
         return (f"card {W}x{H}, {'rules to be sent' if self.stale else 'rules loaded'}, watchdog "
                 f"{'not in this build' if not self.has_flags else 'off' if not self.limit else f'{self.limit} laps, 2**{self.shift} clocks a visit'}, "
-                f"{n} linked rule(s), {len(session.grid.links)} link(s) learned")
+                f"{n} linked rule(s), {len(session.grid.links)} link(s) learned"
+                + (f", {self.stray} stray byte(s) thrown away" if self.stray else ""))

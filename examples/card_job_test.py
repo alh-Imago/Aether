@@ -76,6 +76,8 @@ def run(card_factory=None, streams=15, length=30, out=print):
     out(f"test on {where}: {n} streams in {took:.1f} s ({took / n * 1000:.0f} ms a stream); top score right on "
         f"{right} of {n}; clear best called on {len(called)}, right on {sum(a == b for a, b in called)}")
     ok = True
+    if card and card.stray:
+        out(f"note: {card.stray} stray byte(s) from the board were thrown away at reloads")
     if card:
         saved = session.calibration
         sim = jobs.run_job(session, test)
