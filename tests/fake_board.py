@@ -11,7 +11,8 @@ ARGS = {"C": 5, "P": 3, "L": 2, "D": 2}
 
 
 class FakeBoard:
-    def __init__(self, source):
+    def __init__(self, source, watch=True):
+        self.watch = watch               # False: a build from before the watchdog commands
         self.source, self.grid = source, None
         self.inbuf, self.outbuf = b"", b""
         self.loads = self.config_frames = 0
@@ -23,12 +24,14 @@ class FakeBoard:
         self.inbuf += data
         while self.inbuf:
             cmd = chr(self.inbuf[0])
+            if cmd in "DFX" and not self.watch:
+                cmd = "?"                    # an old build does not know these: ignores the byte, says nothing
             need = 1 + ARGS.get(cmd, 0)
             if len(self.inbuf) < need:
                 return
             args, self.inbuf = self.inbuf[1:need], self.inbuf[need:]
             self.sent.append(cmd)
-            getattr(self, "do_" + cmd)(args)
+            getattr(self, "do_" + cmd, lambda _: None)(args)
 
     def read(self, n, timeout=2.0):
         if len(self.outbuf) < n:

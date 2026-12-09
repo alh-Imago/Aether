@@ -32,6 +32,15 @@ class Card:
         self.limit = 0
         self.count = 0             # outputs seen, used as their "tick" (the card has no tick to read)
         identify(link)
+        self.has_flags = self._probe_flags()
+
+    def _probe_flags(self):
+        """Does this build answer the flag read? Builds from before the watchdog command stay silent."""
+        self.link.write(b"F")
+        try:
+            return self.link.read(1, timeout=0.5) == b"f" and len(self.link.read(2)) == 2
+        except TimeoutError:
+            return False
 
     @classmethod
     def open(cls, port=None, **kw):
@@ -104,11 +113,18 @@ class Card:
         shift = self.shift if shift is None else shift
         if not (0 <= limit <= 3 and 0 <= shift <= 15):
             raise ValueError("the card's watchdog is 0 (off) to 3 laps, with a visit every 2**0 to 2**15 clocks")
+        if not self.has_flags:
+            if limit:
+                raise ValueError("this bitstream has no watchdog: build it with WATCH=1 fpga/build_tang.sh pair "
+                                 "and load that")
+            return
         self.limit, self.shift = limit, shift
         self.link.write(bytes([ord("D"), limit, shift]))
 
     def flags(self):
         """The cells the board has flagged as blocked, as [(x, y)]."""
+        if not self.has_flags:
+            return []
         self.link.write(b"F")
         if self.link.read(1) != b"f":
             raise RuntimeError("bad reply to the flag read")
@@ -129,10 +145,11 @@ class Card:
                 session.grid.errors.append((self.count, E_HELD, cell, ""))
 
     def clear_flags(self):
-        self.link.write(b"X")
+        if self.has_flags:
+            self.link.write(b"X")
 
     def status(self, session):
         n = len(linked_entries(session))
         return (f"card {W}x{H}, {'rules to be sent' if self.stale else 'rules loaded'}, watchdog "
-                f"{'off' if not self.limit else f'{self.limit} laps, 2**{self.shift} clocks a visit'}, "
+                f"{'not in this build' if not self.has_flags else 'off' if not self.limit else f'{self.limit} laps, 2**{self.shift} clocks a visit'}, "
                 f"{n} linked rule(s), {len(session.grid.links)} link(s) learned")

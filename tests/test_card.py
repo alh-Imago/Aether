@@ -96,6 +96,25 @@ class CardTests(unittest.TestCase):
         self.assertEqual(board.limit, 3)
 
 
+class OlderBuildTests(unittest.TestCase):
+    def test_a_build_without_the_watchdog_runs_and_says_so(self):
+        s = Session()
+        act(s, "/example", {"name": "running total"})
+        board = FakeBoard(s, watch=False)
+        card = Card(board)                           # must not hang on the flag read
+        self.assertFalse(card.has_flags)
+        act(s, "/send", {"inputs": {"W2": ["4", "5"]}}, card)
+        self.assertIsNone(act(s, "/run", {}, card))
+        self.assertEqual(values(s, "E2"), [4, 9])
+        act(s, "/watchdog", {"ticks": "0"}, card)    # off is fine
+        act(s, "/clearerrors", {}, card)
+        with self.assertRaises(ValueError) as e:
+            act(s, "/watchdog", {"ticks": "2"}, card)
+        self.assertIn("WATCH=1", str(e.exception))
+        self.assertIn("not in this build", card.status(s))
+        self.assertNotIn("D", board.sent)
+
+
 class CardCommandLineTests(unittest.TestCase):
     def go(self, s, board_card, *lines):
         env, out = {"card": board_card, "use": True}, []
