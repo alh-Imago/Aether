@@ -894,3 +894,7 @@ Numbers corrected by rerunning: Jungle Book against Robinson Crusoe, 40 streams 
 ## 2026-12-09, jobs and calibration on the card
 
 `run_job` and `calibrate` take a card (the same commands with `target card`). On the card a stream goes in as the earlier value and the later value of each adjacent pair, one packet at a time, with the rules sent fresh for every stream (which also starts the board's links fresh). The board does not report which pairs met, so the live map is the adjacent pairs of the stream; a pair's strength and lean in the reply are then the web's own, not what the cells made of it. Scores, best and unknown tokens match the simulator's (tested against a stand-in for the board; not tried on the real card). A learning job is refused on the card: without the pairs and answers the web cannot be counted.
+
+## 2026-12-09, the watchdog and a stall on the real card
+
+Pair board built with WATCH=1 (51 MHz against 27 needed), loaded on the Tang. `card connect` reports the watchdog as present. With one cell (0,0) holding an add rule on N and W, `watchdog 2` and ten values sent on N0 (no partner on W): the board took 9, answered busy on the 9th (queue of 8 plus the one in the cell), the host stopped sending ("stalled after 9 values, 1 left queued"), and the board's watchdog flagged exactly cell 0,0 (shown as E1). So the full path works on hardware: the scanner flags a blocked cell, F reads the flag, the host shows it as an error code. Shown "tick 0" is only because the card has no tick to report.
