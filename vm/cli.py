@@ -104,7 +104,8 @@ def parser():
         ("--from", {"type": float, "default": 0.0, "dest": "start"}),
         ("--to", {"type": float, "default": 1.0, "dest": "stop"}), ("--seed", {"type": int, "default": 7}),
         ("--context", {"default": None}))
-    add("calibrate", ("files", {"nargs": "+"}), ("--target", {"type": float, "default": 0.9}))
+    add("calibrate", ("files", {"nargs": "+"}), ("--target", {"type": float, "default": 0.9}),
+        ("--stranger-offsets", {"action": "store_true"}))
     add("uncalibrate")
     add("show", ("sections", {"nargs": "*"}))
     add("call", ("path", S), ("body", {"nargs": "?", "default": "{}"}))
@@ -302,7 +303,8 @@ def run_command(session, words, out=print, env=None):
         _write_json(a.out, job)
         out(f"saved {a.out}: {len(job['streams'])} streams of {a.length} words labelled '{a.truth}'")
     elif c == "calibrate":
-        r = do("/calibrate", {"jobs": [_read_json(f) for f in a.files], "target": a.target})
+        r = do("/calibrate", {"jobs": [_read_json(f) for f in a.files], "target": a.target,
+                              "stranger_offsets": a.stranger_offsets})
         out(f"{r['streams']} labelled streams over {len(r['classes'])} contexts: right {r['accuracy_raw']:.0%} as scored, "
             f"{r['accuracy_adjusted']:.0%} after the offsets" + (f" (of the {r['streams'] - r['strangers']} that belong to a context; "
             f"{r['strangers']} streams are strangers)" if r["strangers"] else ""))

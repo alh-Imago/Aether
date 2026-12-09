@@ -196,6 +196,26 @@ class CalibrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.calibrate(s, [{**j, "streams": alien}], target=0.9)
 
+    def test_a_stored_none_context_is_an_ordinary_class(self):
+        s = self.library()
+        jobs.import_context(s, context(web=[["key", "door", 1, 0]]), name="none")
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a",
+             "streams": self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["key", "door"], 12)
+             + self.labelled("none", ["key", "door"], 6)}
+        report = jobs.calibrate(s, [j], target=0.5)
+        self.assertEqual(report["strangers"], 0)                     # "none" is stored, so these are not strangers
+        self.assertEqual(report["classes"], ["a", "b", "none"])
+
+    def test_stranger_offsets_count_strangers_as_a_class(self):
+        s = self.library()
+        known = self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["key", "door"], 12)
+        alien = self.labelled("none", ["door", "key"], 12)
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a", "streams": known + alien}
+        jobs.calibrate(s, [j])
+        plain = dict(s.calibration["offsets"])
+        jobs.calibrate(s, [j], stranger_offsets=True)
+        self.assertNotEqual(plain, s.calibration["offsets"])
+
     def test_contexts_that_cannot_be_told_apart_call_no_clear_best(self):
         s = session()
         jobs.import_context(s, context(web=[["door", "key", 5, 3]]))       # the same web as "a"

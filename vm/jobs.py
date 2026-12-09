@@ -370,11 +370,13 @@ def holdout(tokens, truth, streams=100, length=60, start=0.0, stop=1.0, seed=7):
 NONE = "none"        # a truth meaning "no stored context": a stream from outside the library
 
 
-def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None):
+def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None, stranger_offsets=False):
     """Learn from labelled held-out streams what a score lead is worth, and store it in the session.
 
     Every stream of every job needs a "truth" (its own, or the job's): a stored context, or "none" for a stream
-    from outside the library (writers no context knows). A clear best called on a "none" stream is a wrong call,
+    from outside the library (writers no context knows; if a context called "none" is stored, "none" is just that
+    context: a catch-all built from many other writers, and a clear best of it means "none of these"). A clear
+    best called for a context on a "none" stream is a wrong call,
     so with some of them in, the margin it learns is the one that also holds back on strangers. They are run
     frozen, on the library as it is. Two things come out:
       offsets  how much each context's score is above the average on streams in general; the matcher then
@@ -402,13 +404,17 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
             rows.append(({n: sc for n, sc in stream["scores"]}, truth))
     if len(rows) < min_streams:
         raise ValueError(f"calibration needs at least {min_streams} labelled streams (got {len(rows)})")
-    classes = sorted({t for _, t in rows if t != NONE})
+    gone = None if NONE in session.contexts else NONE            # the truth that means "nobody we know"
+    classes = sorted({t for _, t in rows if t != gone})
     if not classes:
         raise ValueError("calibration needs streams of at least one stored context, not only strangers")
-    strangers = sum(t == NONE for _, t in rows)
+    strangers = sum(t == gone for _, t in rows)
+    # with stranger_offsets the strangers count as one more class when each context's average score is taken, so a
+    # context that scores high on anything (not only on its own writer) is corrected for that too
+    offset_classes = classes + ([gone] if stranger_offsets and strangers else [])
     offsets = {}
     for c in library:
-        per_class = [mean(sc[c] - mean(sc.values()) for sc, t in rows if t == k) for k in classes]
+        per_class = [mean(sc[c] - mean(sc.values()) for sc, t in rows if t == k) for k in offset_classes]
         offsets[c] = mean(per_class)
 
     def call(sc, truth, use):
@@ -429,9 +435,9 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
                            "target": target, "streams": len(rows)}
     known = len(rows) - strangers
     return {"streams": len(rows), "classes": classes,
-            "accuracy_raw": sum(ok for ok, t in ((o, t) for _, o, t in raw) if t != NONE) / known,
-            "accuracy_adjusted": sum(ok for _, ok, t in adjusted if t != NONE) / known,
+            "accuracy_raw": sum(ok for _, ok, t in raw if t != gone) / known,
+            "accuracy_adjusted": sum(ok for _, ok, t in adjusted if t != gone) / known,
             "margin": session.calibration["margin"], "target": target,
             "called": len(called), "right": sum(ok for ok, _ in called),
-            "strangers": strangers, "strangers_called": sum(t == NONE for _, t in called),
+            "strangers": strangers, "strangers_called": sum(t == gone for _, t in called),
             "offsets": session.calibration["offsets"]}

@@ -1050,3 +1050,35 @@ writer's story); the 330 stranger test streams are the second halves. Same three
   Cities) is a historical novel unlike the Dickens it was built from; Defoe's context takes a third of everyone's streams.
 - Strangers' top score goes mostly to Defoe (155 of 330 with GloVe), which suggests a context built from less text
   scores high on anything. Needs a per-context prior, or an explicit "other" web built from many authors.
+
+### A "none" context and offsets from strangers (9 Dec 2026)
+`bash examples/none_of_these.sh` (TABLEOPTS, NONECTX=1, SOFF=1). Three author contexts as before. Strangers: all eleven other
+Book 14 writers (calibration from the first halves, 165 streams; test on the second halves, 330) and Aguilar's two
+volumes (200, test only). Variants: (a) calibrated with strangers as before; (b) the same with `--stranger-offsets`
+(strangers count as one more class when each context's bias is measured); (c) a stored context "none" built from
+seven unrelated writers (NLTK Gutenberg corpus: Austen, Chesterton, Edgeworth, Melville, Carroll, Bryant, Burgess,
+40,000 words each), so a clear best of "none" means none of these. A first version of (c) built "none" partly
+from Book 14 stories and learned the anthology's editor introductions; it was thrown out.
+
+GloVe table, 200-word streams (held-out books: 300 streams):
+| variant | held-out books: top right | clear best for an author: called / right | strangers (Book 14, 330): clear best names an author | top score to "none" | Aguilar (200): names an author |
+|---|---|---|---|---|---|
+| (a) base | 203 (68%) | 23 / 21 | 1 | - | 12 (6%) |
+| (b) stranger offsets | 205 (68%) | 23 / 21 | 0 | - | 12 (6%) |
+| (c) none context | 191 (64%) | 87 / 57 (66%) | 11 (3%) | 132 (40%) | 15 (8%) |
+Neighbour-cluster table: (a) 188 right, no clear best ever called; (c) 173 right, no clear best, top score "none" for
+115 of 330 strangers (35%) and 60 of 200 Aguilar.
+
+- A "none" context catches a third to two fifths of strangers by top score, but costs 12-15 points on the authors'
+  own streams (it takes some of their streams too), and a clear best of "none" is almost never called (2 of 330): its
+  lead is rarely big enough. Calibrating with the none context made the margin optimistic: 38 of 42 right on the
+  calibration streams, 57 of 87 on the held-out test.
+- Offsets from strangers (b) change little: Defoe's offset goes from -2.9 to -1.5 and the strangers' top scores spread a
+  little more evenly (Defoe 140 -> 124 of 330), accuracy unchanged.
+- A size correction (score against how much text built each context) was looked at and not built: the offsets do not
+  follow web size (pairs: Kipling 11k, Defoe 13k, Dickens 21k; offsets +6.4, -2.9, -3.5), and with three or four
+  contexts there is nothing to fit.
+- The Book 14 Defoe and Dickens stories swing between 24 and 48 of 60 right with small changes in calibration:
+  30 overlapping streams from one story each is too little to rest anything on.
+- Reading: a score *lead* between contexts cannot also say "nobody here". The thing to try next is an absolute floor:
+  clear best also needs the winning score itself to be higher than strangers' usually get, calibrated the same way.
