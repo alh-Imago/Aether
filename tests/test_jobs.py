@@ -152,3 +152,79 @@ class JobTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalibrationTests(unittest.TestCase):
+    def library(self):
+        s = session()
+        jobs.import_context(s, context(web=[["key", "door", 7, -8], ["door", "key", 1, 1]]))
+        return s
+
+    def labelled(self, truth, tokens, n):
+        return [{"id": f"{truth}{i}", "truth": truth, "tokens": tokens} for i in range(n)]
+
+    def test_calibrating_stores_what_the_matcher_then_uses(self):
+        s = self.library()
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a",
+             "streams": self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["key", "door"], 12)}
+        report = jobs.calibrate(s, [j])
+        self.assertEqual((report["streams"], report["accuracy_adjusted"]), (24, 1.0))
+        self.assertIsNotNone(report["margin"])
+        self.assertEqual((report["called"], report["right"]), (24, 24))
+        self.assertEqual(set(s.calibration["offsets"]), {"a", "b"})
+        # the stored offsets are the ones match() takes off
+        s.live_map = {("door", "key")}
+        calibrated = {m["name"]: m["score"] for m in s.match()}
+        offsets = dict(s.calibration["offsets"])
+        s.calibration = None
+        plain = {m["name"]: m["score"] for m in s.match()}
+        for name, off in offsets.items():
+            self.assertAlmostEqual(calibrated[name], plain[name] - off, places=1)
+
+    def test_contexts_that_cannot_be_told_apart_call_no_clear_best(self):
+        s = session()
+        jobs.import_context(s, context(web=[["door", "key", 5, 3]]))       # the same web as "a"
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a",
+             "streams": self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["door", "key"], 12)}
+        report = jobs.calibrate(s, [j], target=0.9)
+        self.assertIsNone(report["margin"])
+        s.live_map = {("door", "key")}
+        self.assertFalse(any(m["best"] for m in s.match()))
+
+    def test_calibration_needs_labels_streams_and_two_contexts(self):
+        s = self.library()
+        with self.assertRaises(ValueError) as e:
+            jobs.calibrate(s, [job(["door", "key"])])
+        self.assertIn("stored context", str(e.exception))             # no truth on the stream
+        few = {"format": "aether-job", "version": 1, "id": "c", "context": "a",
+               "streams": self.labelled("a", ["door", "key"], 5)}
+        with self.assertRaises(ValueError) as e:
+            jobs.calibrate(s, [few])
+        self.assertIn("at least 20", str(e.exception))
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a",
+             "streams": self.labelled("zzz", ["door", "key"], 25)}
+        with self.assertRaises(ValueError) as e:
+            jobs.calibrate(s, [j])
+        self.assertIn("stored context", str(e.exception))
+        with self.assertRaises(ValueError):
+            jobs.calibrate(session(), [j])
+
+    def test_calibration_is_saved_with_the_session_and_can_be_cleared(self):
+        s = self.library()
+        s.calibration = {"offsets": {"a": 0.5, "b": -0.5}, "margin": 3.0, "target": 0.9, "streams": 40}
+        again = Session()
+        again.load(s.save())
+        self.assertEqual(again.calibration, s.calibration)
+        bad = s.save()
+        bad["context"]["calibration"] = {"offsets": "no"}
+        with self.assertRaises(ValueError):
+            Session().load(bad)
+
+    def test_holdout_streams_are_labelled_and_repeatable(self):
+        words = [f"w{i}" for i in range(500)]
+        a = jobs.holdout(words, "x", streams=5, length=20, start=0.5)
+        self.assertEqual(a, jobs.holdout(words, "x", streams=5, length=20, start=0.5))
+        self.assertTrue(all(s["truth"] == "x" and len(s["tokens"]) == 20 for s in a))
+        self.assertTrue(all(int(s["tokens"][0][1:]) >= 250 for s in a))
+        with self.assertRaises(ValueError):
+            jobs.holdout(words[:10], "x", length=20)

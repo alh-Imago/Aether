@@ -49,6 +49,9 @@ class Session:
         self.__dict__.setdefault("contexts", {})     # name -> {"names": [[name, number]], "web": [[a, b, s, l]]}
         self.__dict__.setdefault("active", None)     # the stored context this one belongs to
         self.__dict__.setdefault("live_map", set())  # the pairs seen in the traffic so far
+        # What calibrate learned: {"offsets": {context: score taken off}, "margin": lead needed (None: never
+        # call a clear best), "target": share right at that lead, "streams": how many it learned from}
+        self.__dict__.setdefault("calibration", None)
         self.__dict__.setdefault("pair_steer", False)  # steer by the pair's own link, not the route's
         self.__dict__.setdefault("pending", {})      # the live tally: what the cells are finding now
         self.__dict__.setdefault("web_commit", 3)    # a pair is saved to the web once it reaches this strength (0 = only by hand)
@@ -147,7 +150,13 @@ class Session:
         map). The score is a log-likelihood from the web's strengths (vm/scoring.py), so a bigger
         web gets no free points. `shared` and `union` are still counted for display. A context is
         the clear best only if it holds at least one live pair and beats the runner-up by
-        MATCH_MARGIN (about 7 to 1); otherwise nothing is called best."""
+        MATCH_MARGIN (about 7 to 1); otherwise nothing is called best.
+        After `calibrate` (vm/jobs.py) each context's offset is taken off its score, so a web that scores
+        high on everything stops winning by habit, and the lead needed comes from held-out streams
+        instead of the fixed MATCH_MARGIN."""
+        cal = self.calibration or {}
+        offsets = cal.get("offsets", {})
+        margin = cal["margin"] if "margin" in cal else MATCH_MARGIN
         live, ranked = sorted(self.live_map), []
         for name, snap in self.contexts.items():
             if name == self.active:
@@ -158,11 +167,11 @@ class Session:
             keys = set(web)
             ranked.append({"name": name, "links": len(keys), "shared": len(set(live) & keys),
                            "union": len(set(live) | keys), "active": name == self.active,
-                           "score": round(web_score(web, live, max(vocab, 2)), 2)})
+                           "score": round(web_score(web, live, max(vocab, 2)) - offsets.get(name, 0.0), 2)})
         ranked.sort(key=lambda m: (-m["score"], m["name"]))
         for i, m in enumerate(ranked):
-            m["best"] = (i == 0 and m["shared"] > 0 and
-                         (len(ranked) == 1 or m["score"] - ranked[1]["score"] >= MATCH_MARGIN))
+            m["best"] = (i == 0 and m["shared"] > 0 and margin is not None and
+                         (len(ranked) == 1 or m["score"] - ranked[1]["score"] >= margin))
         return ranked
 
     def switch_to_best(self):
@@ -560,7 +569,7 @@ class Session:
             "web_commit": self.web_commit,
             "pair_steer": self.pair_steer,
             "unsaved": self.unsaved(),
-            "contexts": self.match(),
+            "contexts": self.match(), "calibration": self.calibration,
             "active": self.active,
             "live_map": len(self.live_map),
             "seed_cap": self.seed_cap,
@@ -595,7 +604,7 @@ class Session:
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
                             "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit, "pair_steer": self.pair_steer,
-                            "library": self.contexts, "active": self.active}}
+                            "library": self.contexts, "active": self.active, "calibration": self.calibration}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -633,6 +642,12 @@ class Session:
                     raise ValueError(f"a link in the stored context '{lname}' is out of range")
             fresh.contexts[lname] = {"names": [list(x) for x in snap["names"]],
                                      "web": [list(x) for x in snap["web"]]}
+        cal = context.get("calibration")
+        if cal is not None:
+            if not (isinstance(cal.get("offsets"), dict) and all(isinstance(v, (int, float)) for v in cal["offsets"].values())
+                    and (cal.get("margin") is None or isinstance(cal.get("margin"), (int, float)))):
+                raise ValueError("the calibration in the file is not in the form this program writes")
+            fresh.calibration = cal
         active = context.get("active")
         fresh.active = active if active in fresh.contexts else None
         for a, b, s, l in context.get("web", []):

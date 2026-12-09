@@ -18,3 +18,6 @@ back in the reply and in the library. The work is done on a copy, so a job never
 
 Page and server: `POST /exportcontext`, `/importcontext`, `/job` (requests up to 8 MB). Loading a file
 checks every name, number, strength and lean before anything is stored.
+
+A stream in a job may also carry `"truth"`: the stored context it really belongs to. Running a job ignores it
+(the reply echoes it). `calibrate` uses it: see `docs/cli.md`.

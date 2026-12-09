@@ -53,9 +53,10 @@ def words(text):
     return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
 
 
-def context_from(tokens, name, size=200, window=1, min_count=2):
-    """An aether-context dict (vm/jobs.py) made from tokens: the commonest `size` words and their web."""
-    names = names_from(tokens, size)
+def context_from(tokens, name, size=200, window=1, min_count=2, names=None):
+    """An aether-context dict (vm/jobs.py) made from tokens: the commonest `size` words and their web.
+    With `names` ({word: number}) that table is used as it is, so contexts can share one table."""
+    names = names_from(tokens, size) if names is None else names
     web = web_from(tokens, names, window, min_count)
     return {"format": "aether-context", "version": 1, "name": name,
             "names": [[n, v] for n, v in sorted(names.items(), key=lambda kv: kv[1])],

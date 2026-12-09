@@ -18,7 +18,7 @@ import os
 import shlex
 import sys
 
-from vm import ingest
+from vm import ingest, jobs
 from vm.commands import act
 from vm.examples import EXAMPLES
 from vm.session import Session
@@ -91,9 +91,17 @@ def parser():
     add("exportcontext", ("name", {"nargs": "?"}), ("--out", {"default": None}))
     add("importcontext", ("file", S), ("--name", {"default": None}), ("--replace", {"action": "store_true"}))
     add("ingest", ("text", S), ("--name", {"required": True}), ("--out", {"default": None}),
-        ("--store", {"action": "store_true"}), ("--size", {"type": int, "default": 200}),
+        ("--store", {"action": "store_true"}), ("--table", {"default": None}),
+        ("--size", {"type": int, "default": 200}),
         ("--window", {"type": int, "default": 1}), ("--min-count", {"type": int, "default": 2}))
     add("job", ("file", S), ("--out", {"default": None}))
+    add("holdout", ("text", S), ("--truth", {"required": True}), ("--out", {"required": True}),
+        ("--streams", {"type": int, "default": 100}), ("--length", {"type": int, "default": 60}),
+        ("--from", {"type": float, "default": 0.0, "dest": "start"}),
+        ("--to", {"type": float, "default": 1.0, "dest": "stop"}), ("--seed", {"type": int, "default": 7}),
+        ("--context", {"default": None}))
+    add("calibrate", ("files", {"nargs": "+"}), ("--target", {"type": float, "default": 0.9}))
+    add("uncalibrate")
     add("show", ("sections", {"nargs": "*"}))
     add("call", ("path", S), ("body", {"nargs": "?", "default": "{}"}))
     add("target", ("where", {"choices": ["sim", "card"]}))
@@ -134,7 +142,10 @@ def show(session, section):
                          for (a, b), (st, ln) in sorted(session.web.items())) or "(the web is empty)"
     if section in ("library", "contexts"):
         rows = s["contexts"]
-        return "\n".join(f"{'*' if m['active'] else ' '} {m['name']:<14} {m['links']:>5} links  "
+        cal = s["calibration"]
+        head = ("calibrated: " + ("no clear best is ever called" if cal["margin"] is None else f"clear best needs a lead of {cal['margin']}")
+                + f" (from {cal['streams']} streams)\n") if cal else "not calibrated: clear best needs a lead of 2.0\n"
+        return head + "\n".join(f"{'*' if m['active'] else ' '} {m['name']:<14} {m['links']:>5} links  "
                          f"{m['shared']} of {s['live_map']} live pairs known  score {m['score']}"
                          f"{'  best' if m['best'] else ''}" for m in rows) or "(nothing stored)"
     if section == "links":
@@ -244,7 +255,10 @@ def run_command(session, words, out=print, env=None):
         note = do("/importcontext", {"context": _read_json(a.file), "name": a.name, "replace": a.replace})
     elif c == "ingest":
         with open(a.text, encoding="utf-8", errors="replace") as f:
-            data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count)
+            shared = None
+            if a.table:
+                shared = {n: int(v) for n, v in _read_json(a.table)["names"]}
+            data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count, shared)
         if a.out:
             _write_json(a.out, data)
             out(f"saved {a.out}: {len(data['names'])} names, {len(data['web'])} links")
@@ -258,6 +272,28 @@ def run_command(session, words, out=print, env=None):
             out(f"job {reply['id']}: {len(reply['streams'])} stream(s), {right} finished clean; reply saved as {a.out}")
         else:
             out(json.dumps(reply, indent=1))
+    elif c == "holdout":
+        with open(a.text, encoding="utf-8", errors="replace") as f:
+            tokens = ingest.words(f.read())
+        job = {"format": "aether-job", "version": 1, "id": f"holdout-{a.truth}", "context": a.context or a.truth,
+               "streams": jobs.holdout(tokens, a.truth, a.streams, a.length, a.start, a.stop, a.seed)}
+        _write_json(a.out, job)
+        out(f"saved {a.out}: {len(job['streams'])} streams of {a.length} words labelled '{a.truth}'")
+    elif c == "calibrate":
+        r = do("/calibrate", {"jobs": [_read_json(f) for f in a.files], "target": a.target})
+        out(f"{r['streams']} labelled streams over {len(r['classes'])} contexts: right {r['accuracy_raw']:.0%} as scored, "
+            f"{r['accuracy_adjusted']:.0%} after the offsets")
+        if r["margin"] is None:
+            out(f"no lead reached {r['target']:.0%} right: no clear best will be called (the contexts are too alike "
+                "for these streams)")
+        else:
+            out(f"clear best needs a lead of {r['margin']}: {r['called']} of {r['streams']} streams would be called, "
+                f"{r['right']} of them right ({r['right'] / r['called']:.0%}), target {r['target']:.0%}")
+        out("offsets: " + "  ".join(f"{n} {o:+.2f}" for n, o in r["offsets"].items()))
+        out("(keep calibration streams apart from the text the contexts were built from)")
+    elif c == "uncalibrate":
+        do("/uncalibrate", {})
+        out("calibration cleared: the fixed lead of 2.0 is used again")
     elif c == "show":
         for section in a.sections or ["status"]:
             out(show(session, section))

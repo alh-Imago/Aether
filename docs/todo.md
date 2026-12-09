@@ -92,7 +92,7 @@ Later
 - [x] Normalised web score vm/scoring.py (2026-12-09): removes the bigger-web bias; 3-bit web within 1 to 5 points of full-count bigrams. Open: use it in Session.match with a margin for "clear best" (changes the Switch to best match behaviour, to agree with Alan); keep real counts alongside the 3 bits when a card has the room.
 - [x] Matcher uses the normalised score with a 7-to-1 margin for "clear best" (2026-12-09). Open: tune MATCH_MARGIN on real use; keep real counts beside the 3-bit strength.
 - [x] Set file formats: context, job, reply (vm/jobs.py, docs/formats.md), text -> context command, server routes, page buttons (2026-12-09).
-- [ ] Calibrate "clear best": on real streams every call was "clear" and 7 of 40 were wrong; find a confidence that follows accuracy.
+- [x] Calibrate "clear best" (2026-12-09): per-context offsets and a lead set from labelled held-out streams (jobs.calibrate; CLI holdout, calibrate, uncalibrate). Called streams were 87% right against a 90% target. Open: a confidence per call (not just a threshold), recalibrating when a web learns, calibrating on the card.
 - [ ] Job format next: a CLI that runs a job file and writes the reply (same Session), a job-level "unknown token" policy (cluster to a concept instead of dropping), several questions per job, lean agreement in the score.
 - [x] (2026-12-09, untried on a real card) CLI: put the board commands (host/aether_host.py: configure, send, read links, watchdog D/F/X) behind the same command names so the page and the CLI only issue commands when a card is attached.
 - [~] On the real card: connect, run and check work (SAME, 2026-12-09). Still to try: the stall path and flags (needs the WATCH=1 build).

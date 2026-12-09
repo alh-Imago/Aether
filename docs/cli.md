@@ -20,6 +20,22 @@
 - Errors print `error: ...` and give exit status 1, so scripts can tell.
 - Not yet: the card. The board commands (`host/aether_host.py`) are not on this command line.
 
+## Calibrating "clear best"
+
+The matcher's "clear best" only means something once it has been calibrated on streams whose true context is
+known. Keep those streams apart from the text the contexts were built from.
+
+    python3 -m vm.cli ingest all.txt --name table --out table.json          one shared table (concatenate the texts)
+    python3 -m vm.cli example "learning link" + ingest a.txt --name A --table table.json --store + ingest b.txt --name B --table table.json --store
+    python3 -m vm.cli holdout a2.txt --truth A --context A --out a_cal.json --streams 60 --length 200 + holdout b2.txt --truth B --context A --out b_cal.json --streams 60 --length 200
+    python3 -m vm.cli calibrate a_cal.json b_cal.json --target 0.9 + match
+
+`holdout` cuts labelled streams from a text (`--from 0.5 --to 1` takes the second half). `calibrate` runs them frozen,
+stores each context's offset and the lead needed in the session (saved with it), and says how many streams would be
+called and how many of those were right. If no lead reaches the target it says so, and no clear best is called.
+`uncalibrate` goes back to the fixed lead of 2.0. `match` states which one is in force. Use one shared table
+(`ingest --table`) for all contexts when calibrating, or the words a table keeps will give the author away.
+
 ## The card
 
 The same commands go to the card when it is the target. The Session keeps the rules, names, web and

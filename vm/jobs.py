@@ -16,6 +16,8 @@ aether-job       a batch of token streams to be put through the cells against on
      "learn": false,                                  # false: the web is left exactly as it was
      "edges": ["N1", "W1"],                           # optional: the earlier and the later lane; see below
      "streams": [{"id": "a", "tokens": ["door", "key", "lock"]}]}
+A stream may also carry "truth": the stored context it really belongs to. Running a job ignores it (the reply
+echoes it); `calibrate` uses it (see calibrate() below).
 
 aether-reply     what came back, one entry per stream, in the same order.
     {"format": "aether-reply", "version": 1, "id": "batch-17", "context": "fiction", "learn": false,
@@ -34,6 +36,8 @@ the answers do not depend on the order of the streams; with learn true they do, 
 stream ends with a save point.
 """
 import copy
+import random
+from statistics import mean
 
 from sim.grid import LEAN_MAX, LEAN_MIN, STRENGTH_MAX
 
@@ -133,6 +137,8 @@ def check_job(data):
         if sid in ids:
             raise ValueError(f"the stream id '{sid}' is used twice")
         ids.add(sid)
+        if "truth" in s and not (isinstance(s["truth"], str) and s["truth"].strip()):
+            raise ValueError(f"stream '{sid}': truth must be the name of a stored context")
         if not 1 <= len(s["tokens"]) <= MAX_TOKENS:
             raise ValueError(f"stream '{sid}' needs 1 to {MAX_TOKENS} tokens")
         if not all(isinstance(t, str) and t.strip() for t in s["tokens"]):
@@ -158,12 +164,14 @@ def _lanes(session):
                      "or give edges")
 
 
-def run_job(session, job):
+def run_job(session, job, raw=False):
     """Put every stream of the job through the cells and give back an aether-reply. The session itself is
     not disturbed (the work is done on a copy); with learn true the learned context is also stored back in
     the library under its name and returned in the reply."""
     check_job(job)
     work = copy.deepcopy(session)
+    if raw:
+        work.calibration = None                # the scores as the model gives them, for calibrate
     context = job["context"]
     if isinstance(context, dict):
         name, snap = _text(context.get("name", "(job)") or "(job)", "the context's name"), check_context(context)
@@ -212,7 +220,7 @@ def run_job(session, job):
         ranked = work.match()
         pairs = [[a, b, *(work.pending.get((a, b)) or work.web.get((a, b)) or (0, 0)), (a, b) in before]
                  for a, b in sorted(work.live_map)]
-        entry = {"id": str(s["id"]), "tokens": len(s["tokens"]), "unknown": unknown, "pairs": pairs,
+        entry = {"id": str(s["id"]), **({"truth": s["truth"]} if "truth" in s else {}), "tokens": len(s["tokens"]), "unknown": unknown, "pairs": pairs,
                  "scores": [[m["name"], m["score"]] for m in ranked],
                  "best": next((m["name"] for m in ranked if m["best"]), None),
                  "ticks": work.grid.tick - t0, "finished": not work.busy(), "stalled": bool(work.grid.deadlocked),
@@ -229,3 +237,78 @@ def run_job(session, job):
         if session.active == name:
             session.web = {(a, b): [s, l] for a, b, s, l in reply["learned"]["web"]}
     return reply
+
+
+# ---- calibration --------------------------------------------------------------------------------
+def holdout(tokens, truth, streams=100, length=60, start=0.0, stop=1.0, seed=7):
+    """Labelled streams cut at random from part of a text (from `start` to `stop` of it, as fractions).
+    Use text the context was NOT built from, or the scores come out better than they will in use."""
+    lo, hi = int(len(tokens) * start), int(len(tokens) * stop)
+    if hi - lo <= length:
+        raise ValueError(f"the part of the text from {start} to {stop} is only {hi - lo} words: "
+                         f"too short for streams of {length}")
+    rng = random.Random(seed)
+    out = []
+    for i in range(streams):
+        a = rng.randrange(lo, hi - length)
+        out.append({"id": f"{truth}-{i + 1}", "truth": truth, "tokens": tokens[a:a + length]})
+    return out
+
+
+def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20):
+    """Learn from labelled held-out streams what a score lead is worth, and store it in the session.
+
+    Every stream of every job needs a "truth" (its own, or the job's). They are run frozen, on the
+    library as it is. Two things come out:
+      offsets  how much each context's score is above the average on streams in general; the matcher then
+               takes it off, so a web that scores high on everything stops winning by habit. Worked out
+               per true class and averaged, so a class with more streams does not skew it.
+      margin   the smallest lead (after the offsets) at which at least `target` of the calls at or above
+               that lead were right, over at least `min_called` calls. None if no lead got there: then no
+               clear best is ever called, which is the honest answer when the contexts cannot be told apart.
+    Returns a report; session.calibration holds what the matcher uses."""
+    if not 0 < target <= 1:
+        raise ValueError("target is a share between 0 and 1")
+    library = sorted(session.contexts)
+    if len(library) < 2:
+        raise ValueError("calibration needs at least two stored contexts to tell apart")
+    rows = []
+    for job in job_files:
+        check_job(job)
+        job = {**job, "learn": False}
+        reply = run_job(session, job, raw=True)
+        for stream, sent in zip(reply["streams"], job["streams"]):
+            truth = sent.get("truth", job.get("truth"))
+            if truth not in session.contexts:
+                raise ValueError(f"stream '{stream['id']}' has no truth that is a stored context "
+                                 f"(it says {truth!r}; stored: {', '.join(library)})")
+            rows.append(({n: sc for n, sc in stream["scores"]}, truth))
+    if len(rows) < min_streams:
+        raise ValueError(f"calibration needs at least {min_streams} labelled streams (got {len(rows)})")
+    classes = sorted({t for _, t in rows})
+    offsets = {}
+    for c in library:
+        per_class = [mean(sc[c] - mean(sc.values()) for sc, t in rows if t == k) for k in classes]
+        offsets[c] = mean(per_class)
+
+    def call(sc, truth, use):
+        ranked = sorted(((v - (offsets[n] if use else 0.0), n) for n, v in sc.items()), reverse=True)
+        return ranked[0][0] - ranked[1][0], ranked[0][1] == truth
+
+    raw = [call(sc, t, False) for sc, t in rows]
+    adjusted = sorted((call(sc, t, True) for sc, t in rows), key=lambda r: -r[0])
+    margin, right = None, 0
+    for i, (lead, ok) in enumerate(adjusted):
+        right += ok
+        if i + 1 >= min_called and right / (i + 1) >= target:
+            margin = lead
+    called = [ok for lead, ok in adjusted if margin is not None and lead >= margin]
+    session.calibration = {"offsets": {c: round(o, 3) for c, o in offsets.items()},
+                           "margin": None if margin is None else round(margin, 2),
+                           "target": target, "streams": len(rows)}
+    return {"streams": len(rows), "classes": classes,
+            "accuracy_raw": sum(ok for _, ok in raw) / len(rows),
+            "accuracy_adjusted": sum(ok for _, ok in adjusted) / len(rows),
+            "margin": session.calibration["margin"], "target": target,
+            "called": len(called), "right": sum(called),
+            "offsets": session.calibration["offsets"]}

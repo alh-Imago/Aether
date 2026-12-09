@@ -109,6 +109,10 @@ def _act(session, path, body):
     elif path == "/importcontext":
         name = jobs.import_context(session, body["context"], body.get("name") or None, bool(body.get("replace")))
         return f"stored context '{name}'"
+    elif path == "/calibrate":
+        return jobs.calibrate(session, body["jobs"], float(body.get("target", 0.9)))
+    elif path == "/uncalibrate":
+        session.calibration = None
     elif path == "/job":
         return jobs.run_job(session, body["job"])
     elif path == "/load":
