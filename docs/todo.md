@@ -61,3 +61,5 @@ Later
 - [ ] Matcher: score lean agreement for contexts sharing the same pairs; optional automatic matching every N joins.
 - [ ] LATER (Alan, 2026-12-09): let a stored context also carry its rule set, so switching context changes what the cells do (transformation), not only which way they send things.
 - [ ] Decide where the table, web and stored contexts live once this goes on a card (host or card); see the answer in docs/findings.md if written.
+- [ ] LATER (Alan, 2026-12-09): a command-line interface to the simulator that is a second way in to the same thing as the web front end, not a separate tool. Both drive the one Session (vm/session.py), so a user can work from either, and the web page can be driven by or mirror what the CLI does. Every option the web front end has gets a CLI form: send values (names or numbers), step/run/reset/forget, edit rules, set the table and the web settings (fade, seed cap, save strength), Save to web, store/switch/delete contexts, match and switch to best, load/save setups, load examples, show outputs/history/web/library. Design it so new options are added once and appear in both.
+
