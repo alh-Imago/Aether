@@ -973,3 +973,26 @@ catch-all). Same six-book calibrated test, 360 test streams:
 - Not tried: a larger model, more text through the model, a purpose-made embedding model, and getting a vector for
   every word (a third are missing). Conclusion so far: word vectors from GloVe help on topic tasks; this small
   model's vectors are only roughly as good as neighbour clusters.
+
+### Ceiling check: what the 255-concept table costs (9 Dec 2026)
+`python3 -m examples.ceiling_test [VECTORS]`: six books, same 600 test streams as the embedding test (second half of each book),
+trained on the first half; host side.
+
+| method | 200 words | 60 words |
+|---|---|---|
+| naive Bayes, all words (no table limit) | 80% | 76% |
+| naive Bayes, GloVe concepts | 68% | 62% |
+| naive Bayes, neighbour concepts | 59% | 54% |
+| pair web, GloVe concepts (what the card holds) | 72% | 64% |
+| pair web, neighbour concepts | 63% | 57% |
+| pair web, every word its own name | 20% | 27% |
+
+- A plain word-counting classifier on the whole vocabulary gets 80% / 76%. The vector concept table plus pair web
+  gets 72% / 64%: the table costs about 8 points at 200 words and 12 at 60.
+- On the same concepts the pair web beats word counting (72 vs 68, 64 vs 62), so the order information the web
+  holds is worth something once the vocabulary is squeezed to a table.
+- The pair web with every word as its own name fails (20%, near chance for 6 books): with ~20,000 names and about
+  350,000 training words per book most word pairs in a test stream were never seen. This is the reason for the
+  concept table, and it means more text per context would help it (not tested).
+- Gap to close: 8-12 points of accuracy, mostly at short streams. Candidates: better vectors/coverage, a bigger
+  table (the name table is 8 bits, so not on today's card), links that skip a word.
