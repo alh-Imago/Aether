@@ -95,5 +95,5 @@ Later
 - [ ] Calibrate "clear best": on real streams every call was "clear" and 7 of 40 were wrong; find a confidence that follows accuracy.
 - [ ] Job format next: a CLI that runs a job file and writes the reply (same Session), a job-level "unknown token" policy (cluster to a concept instead of dropping), several questions per job, lean agreement in the score.
 - [x] (2026-12-09, untried on a real card) CLI: put the board commands (host/aether_host.py: configure, send, read links, watchdog D/F/X) behind the same command names so the page and the CLI only issue commands when a card is attached.
-- [ ] On the real card: try `card connect` + `card check` on the pair board with WATCH=1; the stall path (Q answers 'b') and the flag wait are only exercised against the stand-in.
+- [~] On the real card: connect, run and check work (SAME, 2026-12-09). Still to try: the stall path and flags (needs the WATCH=1 build).
 - [ ] Next: calibrate and clear best as commands that work on the simulator or the card (the matcher and jobs stay on the host; on the card the pairs of a stream are known from what was sent).
