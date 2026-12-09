@@ -679,3 +679,27 @@ context, noise and background traffic) and `python3 -m examples.lazy_fade` (fadi
 - Decision for the card: fade tied to firings at the cell (data), lazy stamp, 5-bit counter.
   Open: stamp storage per slot (5 more bits next to the 15-bit slot entry), and whether the lean
   range becomes a per-cell register.
+
+## 2026-12-09, fair turn between ports (simulator, todo item 5)
+
+Study: `python3 -m examples.port_turn`; option `Grid(port_turn="fixed" | "rotate")`, default fixed.
+
+- Alan's warning is confirmed. With the same two values arriving together at one cell (N=10, W=3,
+  first minus second), fixed order gives 7 every time. Rotating the starting port one place per
+  tie gives 7, 249, 249, 249, 7, 249, 249, 249: the answer now depends on how many ties the cell has
+  had before, not on the data.
+- On a 5x5 grid of order-sensitive (subtract) pair cells fed from all four edges, rotating changes
+  42% of the output values compared with the fixed run at 1 value per tick, and 90% at 4 or more.
+  Ties are common: about 30 cell-ticks in 60 ticks at 1 per tick, 270 at 4 per tick.
+- Rotation is still exactly replayable (same input, same output) but it is not predictable from
+  the data alone, so a user can no longer reason "these two values, this answer".
+- Fixed order is unfair in principle but in the simulator costs nothing: a cell takes every
+  arrival in a tick, so no port can be starved, and suspended values still go first when a queue is
+  full. Fairness only matters if the real cell takes one arrival per clock. That is a board question
+  (does the arbiter in aether_pair_cell.v take one per clock, and what does it prefer?).
+- Recommendation: keep fixed order as the rule, and say it is part of the definition of the
+  system (the tie-break is N, E, S, W). If a card arbiter must take one per clock, make its
+  priority the same fixed order. If fairness is wanted for load reasons, tie the rotation to the
+  data (e.g. which port was served last by a value-independent count), accept that it is a
+  different, less predictable machine, and make it a switch that is off by default.
+- Open: check what the RTL does on a simultaneous arrival, and whether the simulator and RTL tie-break agree.

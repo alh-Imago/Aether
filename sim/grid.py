@@ -136,7 +136,7 @@ class Event:
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait"):
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait", port_turn="fixed"):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if depth < 1:
@@ -147,6 +147,13 @@ class Grid:
             raise ValueError("expire must be 0 (never) or more")
         self.expire = expire  # arrivals a waiting value survives
         self.cell_expire = {}  # (x, y) -> this cell's own number instead of the grid-wide one (0 = never)
+        if port_turn not in ("fixed", "rotate"):
+            raise ValueError("port_turn must be 'fixed' or 'rotate'")
+        # Which port goes first when values reach one cell in the same tick. "fixed": N, E, S, W
+        # always. "rotate": the starting port moves on one place each time a cell had a tie.
+        self.port_turn = port_turn
+        self.turn = {}      # cell -> where its rotation starts
+        self.ties = 0       # ticks in which one cell had more than one arrival
         if when_full not in ("wait", "drop"):
             raise ValueError("when_full must be 'wait' or 'drop'")
         # "wait": a value for a full queue stays suspended and is tried again each tick, and a cell
@@ -184,6 +191,8 @@ class Grid:
         self.pending = []  # (cell, port, packet_history, value)
         self.senders = []  # the cell that sent each pending packet (None from outside), same order
         self.waited = 0    # packet-ticks spent suspended because a queue was full
+        self.turn = {}
+        self.ties = 0
         self.deadlocked = False  # nothing could be taken: every packet is waiting for space that never comes
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
@@ -243,8 +252,18 @@ class Grid:
         senders, self.senders = self.senders, []
         senders += [None] * (len(arrivals) - len(senders))   # packets put in by hand
         # Stable sort: cell first, then port order, so replay is exact.
+        counts = {}
+        for a in arrivals:
+            counts[a[0]] = counts.get(a[0], 0) + 1
+        tied = {c for c, n in counts.items() if n > 1}
+        self.ties += len(tied)
+        start = self.turn if self.port_turn == "rotate" else {}
         order = sorted(range(len(arrivals)), key=lambda i: (
-            arrivals[i][0][1], arrivals[i][0][0], PORTS.index(arrivals[i][1])))
+            arrivals[i][0][1], arrivals[i][0][0],
+            (PORTS.index(arrivals[i][1]) - start.get(arrivals[i][0], 0)) % len(PORTS)))
+        if self.port_turn == "rotate":
+            for c in tied:
+                self.turn[c] = (self.turn.get(c, 0) + 1) % len(PORTS)
         held = self._suspended(arrivals, senders) if self.when_full == "wait" else set()
         handled = 0
         kept, kept_by = [], []

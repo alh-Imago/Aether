@@ -247,3 +247,25 @@ class WaitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_port_turn_fixed_is_repeatable_and_rotate_is_not():
+    def run(turn):
+        g = Grid(1, 1, port_turn=turn)
+        for pair in ("NW", "WN"):
+            g.set_rule((0, 0), pair, op="sub", k=0, out="opposite")
+        got = []
+        for _ in range(4):
+            g.inject((0, 0), "N", 10); g.inject((0, 0), "W", 3)
+            n = len(g.outputs); g.step(); g.run()
+            got.append(g.outputs[n][3])
+        return got
+    assert run("fixed") == [7, 7, 7, 7]
+    assert run("rotate")[:2] == [7, 249]
+    assert run("rotate") == run("rotate")      # still replays exactly
+
+
+def test_port_turn_rejects_unknown_name():
+    import pytest
+    with pytest.raises(ValueError):
+        Grid(1, 1, port_turn="random")
