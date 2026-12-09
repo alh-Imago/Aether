@@ -835,3 +835,18 @@ Alan's aim: Aether as a side helper to an LLM, which sends batches of tokenised 
 - Order helps, and it holds when the test book is not the training book: at 80 words the weighted 3-bit web is 5 to 6 points ahead of word counts and full bigrams 7 points ahead, in both directions; at 40 words 3 to 6 points; at 20 words level; no gain below. Stronger than the same-book split (3 to 4 points at 80 words), so the earlier result was not an artefact of shared story.
 - The weighted web is within 1 to 2 points of full-count bigrams; the Session matcher's shared-over-union score trails by 3 to 12 points and should be replaced.
 - Limits: three authors; style differs also by decade; Kim and The Jungle Book are both Kipling but differ in form; the ordered gain is modest (a few points) and appears only from about 40 words, so it matters for long streams, not for single pairs.
+
+## 2026-12-09, four authors across different books, with the real Moll Flanders text
+
+Same test as above with Defoe added (Robinson Crusoe and the full Moll Flanders text, 141,359 words, which replaced the placeholder audio-reading page). Four authors, each trained on one book and tested on a different one, then reversed; equal text per context (52,346 and 106,614 words); 1000 streams per author per length (4000 trials a cell, about 0.8 points of noise); guessing 25%; shared-words table.
+
+| stream words | train short, test long: bag NB / weighted web / full bigrams | train long, test short: bag NB / weighted web / full bigrams |
+|---|---|---|
+| 5 | 39 / 39 / 39 | 43 / 43 / 42 |
+| 10 | 43 / 44 / 44 | 46 / 46 / 47 |
+| 20 | 47 / 49 / 50 | 55 / 55 / 57 |
+| 40 | 52 / 56 / 57 | 60 / 58 / 65 |
+| 80 | 56 / 63 / 66 | 66 / 64 / 73 |
+
+- Full-count word pairs beat word counts from 20 words on in both directions: +3 at 20, +5 to +7 at 40, +7 to +10 at 80. The effect is steady across three runs (three authors both ways, four authors both ways).
+- The 3-bit weighted web follows when trained on the shorter book (63 against 66) but falls behind when trained on the longer book (64 against 73 at 80 words, and below word counts at 40 and 80). Its score is an unnormalised sum, so a context with a bigger web (more training text) gets more points; that is the flaw already on the todo, and this is where it shows. The fix (normalise by web size or use probabilities from strength and lean) matters more than the earlier tests suggested.
