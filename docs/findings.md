@@ -375,3 +375,21 @@ value goes once E further arrivals have come to its cell without taking it.
 
 The front end now outlines edge inputs that feed a working cell and names it.
 
+## 2026-12-09, context table and web of meanings (PC only)
+
+Alan's idea: a table says what each number means, so the same cells work in a
+different context by changing the table, and the links found between meanings
+must not be lost when the table changes.
+
+- One name per number (his choice). Names are accepted in the edge boxes and
+  shown on outputs, history and waiting values. The cells still work on plain
+  numbers: translation happens only at the edges (his choice).
+- The web: each time a learning cell joins two values, the pair of names (an
+  unnamed number is "#12") gains strength 0..7 and a lean from the sign of the
+  result. It is kept by name, so changing the table does not touch it. Entries
+  naming something no longer in the table are greyed and wake up if it returns.
+- Saved with the setup as "context" (names and web). Forget links clears the web
+  but keeps the names. The web has no fading yet.
+- Not yet: the web does not steer anything; it records. Whether cell links
+  should be keyed by meaning rather than by side is the open design question.
+

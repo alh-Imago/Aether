@@ -49,3 +49,5 @@ Later
       and notes are on the Imago-Unicell `Hex-N` branch,
       `docs/hex-n/LINK_TEST_v1.md` (CS 73, SCLK 74, MOSI 75, MISO 76,
       READY 77).
+- [x] Context table at the edges, web of meanings saved with it (PC, 2026-12-09).
+- [ ] Should the web steer cells, fade, or be keyed into the cell links? Hardware table later.

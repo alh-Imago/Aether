@@ -31,6 +31,7 @@ def act(session, path, body):
     elif path == "/send":
         # check every window first, so a typo does not half-send
         probe = Session(session.grid.width, session.grid.height)
+        probe.names = session.names
         for name, values in body["inputs"].items():
             probe.queue(name, values)
         for name, values in body["inputs"].items():
@@ -44,6 +45,8 @@ def act(session, path, body):
         session.reset()
     elif path == "/forget":
         session.forget()
+    elif path == "/context":
+        session.set_context(body["table"])
     elif path == "/clear":
         session.clear_rules()
     elif path == "/resize":

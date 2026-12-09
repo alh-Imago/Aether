@@ -34,6 +34,12 @@
   .cell.learns .mid b { font-size:13px; line-height:1.1; }
   .cell.learns .mid > span:first-child { line-height:1.1; font-size:10px; }
   .up { color:var(--out); } .down { color:var(--bad); }
+  #context { margin-top:12px; max-width:720px; }
+  #context textarea { width:100%; font:12px ui-monospace,monospace; background:var(--bg); color:var(--fg);
+    border:1px solid var(--line); border-radius:4px; margin:6px 0; }
+  #web table { width:100%; border-collapse:collapse; font:12px ui-monospace,monospace; margin-top:6px; }
+  #web td, #web th { border-top:1px solid var(--line); padding:2px 6px 2px 0; text-align:left; font-weight:400; }
+  #web tr.dormant td { color:var(--dim); font-style:italic; }
   #linkpanel { margin-top:12px; max-width:720px; }
   #hist { max-height:220px; overflow:auto; }
   #hist table { width:100%; border-collapse:collapse; font:12px ui-monospace,monospace; }
@@ -105,6 +111,14 @@
 </header>
 <main>
   <div id="scroll"><div id="board"></div>
+    <div class="box" id="context">
+      <h2>Context: what the numbers mean, and what has been linked</h2>
+      <div class="hint">One name per number, one per line: <code>door = 12</code>. Names work in the edge boxes
+        and show on the outputs. The cells still work on numbers. Changing the table keeps the web below:
+        links to a name that is no longer in the table are greyed and wake up if it comes back.</div>
+      <textarea id="ctable" rows="4" spellcheck="false" placeholder="door = 12&#10;key = 40"></textarea>
+      <button id="setctx">Set context</button>
+      <div id="web"></div></div>
     <div class="box" id="linkpanel" hidden><h2>What the links did (newest at the bottom)</h2>
       <div id="hist"></div></div>
   </div>
@@ -172,6 +186,9 @@ const el = (tag, cls, text) => {
 };
 // the cells hold bytes; signed view reads 251 as -5
 const num = v => $("signed").checked && v > 127 ? v - 256 : v;
+// a number with a meaning shows as its name
+const show = v => (S && S.names[v]) ?? num(v);
+const showLabel = l => l.startsWith("#") ? num(+l.slice(1)) : l;
 const options = (select, list) => list.forEach(([v,t]) => {
   const o = el("option", "", t); o.value = v; select.appendChild(o);
 });
@@ -350,7 +367,7 @@ function draw() {
     new Set(rules.flatMap(nowOut)).forEach(p => c.appendChild(el("span", "arrow "+p, ARROW[p])));
     PORTS.forEach(p => {
       const waiting = S.flight.filter(f => f.x === x && f.y === y && f.port === p);
-      if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => num(f.value)).join(" ")));
+      if (waiting.length) c.appendChild(el("span", "pkt "+p, waiting.map(f => show(f.value)).join(" ")));
     });
   }
   ["N","S","W","E"].forEach(side => {
@@ -360,10 +377,10 @@ function draw() {
       const to = S.feeds[name];   // the cell this input ends up working in
       $("edge-"+name).classList.toggle("feeds", !!to);
       $("name-"+name).textContent = name + (to ? ` → cell ${to[0]},${to[1]}` : "");
-      $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].map(num).join(" ") : "";
+      $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].map(show).join(" ") : "";
       const out = $("out-"+name);
-      out.textContent = (S.outputs[name] || []).map(o => num(o[1])).join(" ");
-      out.title = (S.outputs[name] || []).map(o => `tick ${o[0]}: ${num(o[1])}`).join("\n");
+      out.textContent = (S.outputs[name] || []).map(o => show(o[1])).join(" ");
+      out.title = (S.outputs[name] || []).map(o => `tick ${o[0]}: ${show(o[1])} (${num(o[1])})`).join("\n");
       out.scrollTop = out.scrollHeight;
     }
   });
@@ -380,6 +397,7 @@ function draw() {
     row.append(text, del); list.appendChild(row);
   });
   drawHistory();
+  drawWeb();
   $("boardcheck").textContent = S.board.length ? S.board.join("; ") : "these rules fit the board";
   $("log").textContent = S.log.join("\n"); $("log").scrollTop = $("log").scrollHeight;
 }
@@ -404,12 +422,28 @@ function drawHistory() {
       add(""); add(""); add("link faded"); add(h.faded ? `strength now ${h.faded}` : "forgotten");
       return;
     }
-    add(h.values.map(num).join(", "));
-    add(h.answer === null ? "blocked" : num(h.answer));
+    add(h.values.map(show).join(", "));
+    add(h.answer === null ? "blocked" : show(h.answer));
     add(h.sent.length ? `${h.sent.join(" ")} (${WAY[h.way]})` : "not sent");
     add(`${h.strength}/${signedScore(h.lean)}`);
   });
   box.scrollTop = box.scrollHeight;
+}
+
+// the web of meanings: which names met at a learning cell, how strongly, which way
+function drawWeb() {
+  if (document.activeElement !== $("ctable"))
+    $("ctable").value = Object.entries(S.names).map(([v, n]) => `${n} = ${num(+v)}`).join("\n");
+  const box = $("web"); box.textContent = "";
+  if (!S.web.length) return;
+  const t = el("table"); box.appendChild(t);
+  const head = t.insertRow();
+  ["first", "then", "met", "lean"].forEach(h => head.appendChild(el("th", "", h)));
+  S.web.forEach(w => {
+    const row = t.insertRow(); if (w.dormant) row.className = "dormant";
+    [showLabel(w.a), showLabel(w.b), `${w.strength}`, signedScore(w.lean)]
+      .forEach(x => row.appendChild(el("td", "", x)));
+  });
 }
 
 function edit(r) {
@@ -459,6 +493,7 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
+$("setctx").onclick = () => call("/context", {table: $("ctable").value});
 $("steer").onchange = steerChanged;
 steerChanged();
 $("forget").onclick = () => { stop(); call("/forget", {}); };

@@ -276,6 +276,46 @@ class LinkTests(unittest.TestCase):
         s.load(EXAMPLES["learning link"])
         self.assertEqual(s.feeds(), {n: [1, 1] for n in ("N1", "E1", "S1", "W1")})
 
+    def test_names_web_and_saving(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_context("door = 9\nkey = 4")
+        s.queue("N1", ["door", "DOOR"])
+        s.queue("W1", ["key", 4])
+        s.run()
+        self.assertEqual(s.web, {("door", "key"): [2, 2]})
+        self.assertEqual(s.state()["names"], {9: "door", 4: "key"})
+        data = json.loads(json.dumps(s.save()))
+        t = Session()
+        t.load(data)
+        self.assertEqual((t.names, t.web), (s.names, s.web))
+        # the numbers are unchanged underneath: change the table, keep the web
+        s.set_context("gate = 9")
+        self.assertEqual(s.web, {("door", "key"): [2, 2]})
+        self.assertEqual([w["dormant"] for w in s.web_list()], [True])
+        s.set_context("door = 9")
+        self.assertEqual([w["dormant"] for w in s.web_list()], [True])  # key is gone
+        s.set_context("door = 9\nkey = 4")
+        self.assertEqual([w["dormant"] for w in s.web_list()], [False])
+        s.resize(4, 4, "path")
+        self.assertEqual((len(s.names), len(s.web)), (2, 1))
+        s.forget()
+        self.assertEqual((len(s.names), s.web), (2, {}))
+        for bad in ("a = 1\nb = 1", "a = 1\nA = 2", "7 = 1", "x", "x = 300"):
+            with self.assertRaises(ValueError):
+                s.set_context(bad)
+        self.assertEqual(len(s.names), 2)
+
+    def test_the_server_accepts_names_in_the_edge_boxes(self):
+        from vm.server import act
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        act(s, "/context", {"table": "door = 9"})
+        act(s, "/send", {"inputs": {"N1": ["door"]}})
+        self.assertEqual(s.queues, {"N1": [9]})
+        with self.assertRaises(ValueError):
+            act(s, "/send", {"inputs": {"N1": ["nope"]}})
+
     def test_bad_settings_refused(self):
         for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True},
                    {"link": 2, "fade": 16}, {"fade": 2}):

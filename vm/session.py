@@ -33,7 +33,48 @@ class Session:
             raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
         self.grid = Grid(width, height, mode, depth, expire)
         self.history = []  # what the linked rules did; survives reset
+        # The context: one name per number, and the web of links the cells have
+        # found between meanings. The web is keyed by name (an unnamed number is
+        # '#12'), so it survives a change of table and wakes up if the names return.
+        self.__dict__.setdefault("names", {})   # number -> name
+        self.__dict__.setdefault("web", {})     # (first, second) -> [strength, lean]
         self.reset()
+
+    def label(self, value):
+        return self.names.get(value, f"#{value}")
+
+    def set_context(self, text):
+        """Replace the table from lines of 'name = number'. The web is kept."""
+        names, used = {}, set()
+        for line in text.replace(",", "\n").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            word, _, number = line.replace("=", " ").rpartition(" ")
+            word = word.strip()
+            if not word or not number:
+                raise ValueError(f"'{line}': write it as name = number")
+            if word.lstrip("-").isdigit():
+                raise ValueError(f"'{word}' is a number, not a name")
+            value = _signed_byte(number)
+            if value in names:
+                raise ValueError(f"{number} already means '{names[value]}': one name per number")
+            if word.lower() in used:
+                raise ValueError(f"the name '{word}' is used twice")
+            names[value] = word
+            used.add(word.lower())
+        self.names = names
+
+    def web_list(self):
+        def part(label):
+            return label if not label.startswith("#") else label
+        listed = []
+        for (a, b), (strength, lean) in sorted(self.web.items()):
+            named = [x for x in (a, b) if not x.startswith("#")]
+            dormant = any(x not in self.names.values() for x in named)
+            listed.append({"a": a, "b": b, "strength": strength, "lean": lean,
+                           "dormant": dormant})
+        return listed
 
     def resize(self, width, height, mode, depth=None, expire=None):
         """New size or mode, keeping the rules that still make sense."""
@@ -65,6 +106,7 @@ class Session:
         """Forget every learned link."""
         self.grid.links = {}
         self.history = []
+        self.web = {}
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -189,7 +231,8 @@ class Session:
     def queue(self, name, values):
         """Add values to an edge's input; one goes in per tick."""
         self.edge_cell(name)
-        values = [_signed_byte(v) for v in values]
+        by_name = {n.lower(): k for k, n in self.names.items()}
+        values = [_signed_byte(by_name.get(str(v).strip().lower(), v)) for v in values]
         if values:
             self.queues.setdefault(name, []).extend(values)
 
@@ -230,6 +273,12 @@ class Session:
                 "answer": e.result, "sent": list(e.sent),
                 "way": turning(e.rule, e.result, e.link[1]),
                 "strength": e.link[1][0], "lean": e.link[1][1]})
+            if pair:   # the web: which meanings met at a learning cell
+                key = (self.label(e.first), self.label(e.value))
+                strength, lean = self.web.get(key, (0, 0))
+                lean += 0 if e.result is None else (e.result > 0 and e.result < 128) - (e.result > 127)
+                self.web[key] = [min(STRENGTH_MAX, strength + 1),
+                                 max(LEAN_MIN, min(LEAN_MAX, lean))]
         for (port, _), strength in e.faded:
             self.history.append({"x": x, "y": y, "entry": port,
                                  "faded": strength})
@@ -282,6 +331,8 @@ class Session:
             "log": [_describe(e) for e in g.events[-LOG_KEPT:]],
             "board": self.board_check(),
             "history": self.history,
+            "names": self.names,
+            "web": self.web_list(),
         }
 
     def rule_list(self):
@@ -305,7 +356,9 @@ class Session:
     def save(self):
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
-                "depth": g.depth, "expire": g.expire, "rules": self.rule_list()}
+                "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
+                "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
+                            "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())]}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -326,6 +379,12 @@ class Session:
             if strength and r.get("link"):
                 key = ((r["x"], r["y"]), (r["port"], r["history"]))
                 fresh.grid.links[key] = (strength, lean, missed)
+        context = data.get("context", {})
+        fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
+        for a, b, s, l in context.get("web", []):
+            if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
+                raise ValueError("a link in the saved context is out of range")
+            fresh.web[(a, b)] = [s, l]
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
 
 
