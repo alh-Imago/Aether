@@ -135,6 +135,11 @@
       <button id="bestctx">Switch to best match</button> <button id="clearmap">Clear live map</button>
       <span id="mapsize" class="hint"></span>
       <div id="library"></div>
+      <div class="hint">Files in the set formats (aether-context, aether-job, aether-reply). A context file is a table
+        and its web; a job file is a batch of token streams, and the reply is saved as a file.</div>
+      <button id="ctxsave">Save context file</button> <button id="ctxopen">Load context file</button>
+      <button id="jobrun">Run a job file</button>
+      <input id="ctxfile" type="file" accept=".json" hidden><input id="jobfile" type="file" accept=".json" hidden>
       <svg id="webmap" width="100%" viewBox="0 0 700 260" hidden></svg>
       <div id="web"></div></div>
     <div class="box" id="linkpanel" hidden><h2>What the links did (newest at the bottom)</h2>
@@ -240,6 +245,7 @@ function drawErrors() {
   }
 }
 
+let lastResult = null;
 async function call(path, body) {
   try {
     const r = await fetch(path, body === undefined ? {} :
@@ -247,6 +253,7 @@ async function call(path, body) {
     const data = await r.json();
     if (!r.ok) { $("msg").textContent = data.error; stop(); return false; }
     $("msg").textContent = data.note || "";
+    lastResult = data.result || null;
     if (data.examples && $("example").options.length === 1)
       options($("example"), data.examples.map(n => [n,n]));
     S = data.state; draw();
@@ -629,6 +636,35 @@ $("file").onchange = async e => {
   stop();
   try { await call("/load", {setup: JSON.parse(await f.text())}); }
   catch (err) { $("msg").textContent = "that is not a setup file"; }
+  e.target.value = "";
+};
+function download(name, data) {
+  const a = el("a"); a.download = name;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type:"application/json"}));
+  a.click(); URL.revokeObjectURL(a.href);
+}
+$("ctxsave").onclick = async () => {
+  if (await call("/exportcontext", {name: $("cname").value.trim() || (S.active || "")}) && lastResult)
+    download(`context_${lastResult.name || "table"}.json`, lastResult);
+};
+$("ctxopen").onclick = () => $("ctxfile").click();
+$("ctxfile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (err) { $("msg").textContent = "that is not a context file"; e.target.value = ""; return; }
+  await call("/importcontext", {context: data, name: $("cname").value.trim() || null});
+  e.target.value = "";
+};
+$("jobrun").onclick = () => $("jobfile").click();
+$("jobfile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stop();
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (err) { $("msg").textContent = "that is not a job file"; e.target.value = ""; return; }
+  if (await call("/job", {job: data}) && lastResult) {
+    download(`reply_${lastResult.id}.json`, lastResult);
+    $("msg").textContent = `job ${lastResult.id}: ${lastResult.streams.length} stream(s) done, reply saved as a file`;
+  }
   e.target.value = "";
 };
 call("/state");

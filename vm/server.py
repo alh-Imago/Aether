@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from vm.examples import EXAMPLES
+from vm import jobs
 from vm.session import Session
 
 PAGE = Path(__file__).with_name("index.html")
@@ -74,6 +75,13 @@ def act(session, path, body):
                                  body.get("depth"), body.get("expire"), body.get("full"))
         if dropped:
             return f"{dropped} rule(s) did not fit the new setup and were dropped"
+    elif path == "/exportcontext":
+        return jobs.export_context(session, body.get("name") or None)
+    elif path == "/importcontext":
+        name = jobs.import_context(session, body["context"], body.get("name") or None, bool(body.get("replace")))
+        return f"stored context '{name}'"
+    elif path == "/job":
+        return jobs.run_job(session, body["job"])
     elif path == "/load":
         session.load(body["setup"])
     elif path == "/example":
@@ -127,12 +135,13 @@ def make_server(port=8765, session=None):
                 return self.reply(403, {"error": "local use only"})
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                if length > 1_000_000:
+                if length > 8_000_000:
                     raise ValueError("request too large")
                 body = json.loads(self.rfile.read(length) or b"{}")
                 with lock:
                     note = act(session, self.path, body)
-                    self.reply(200, {"state": session.state(), "note": note})
+                    self.reply(200, {"state": session.state(), "note": note if isinstance(note, str) else None,
+                                     "result": None if isinstance(note, str) else note})
             except (ValueError, KeyError, TypeError) as err:
                 self.reply(400, {"error": str(err)})
 

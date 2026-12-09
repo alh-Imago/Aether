@@ -122,6 +122,19 @@ class ServerTests(unittest.TestCase):
         state = self.post("/run", {})["state"]
         self.assertEqual([v for _, v in state["outputs"]["E2"]], [4, 9])
 
+    def test_context_and_job_files_go_through_the_server(self):
+        self.post("/example", {"name": "web carries over"})
+        out = self.post("/exportcontext", {})["result"]
+        self.assertEqual((out["format"], out["names"]), ("aether-context", [["key", 4], ["door", 9]]))
+        out["name"] = "copy"
+        self.assertEqual(self.post("/importcontext", {"context": out})["note"], "stored context 'copy'")
+        reply = self.post("/job", {"job": {"format": "aether-job", "version": 1, "id": "j", "context": "copy",
+                                           "streams": [{"id": "s", "tokens": ["door", "key"]}]}})["result"]
+        self.assertEqual((reply["format"], reply["streams"][0]["pairs"][0][:2]), ("aether-reply", ["door", "key"]))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post("/job", {"job": {"format": "aether-job", "version": 9, "streams": []}})
+        self.assertEqual(caught.exception.code, 400)
+
     def test_watchdog_flags_reach_the_host_and_clear(self):
         self.post("/resize", {"width": 1, "height": 1, "mode": "path", "depth": 2, "expire": 0, "full": "wait"})
         self.post("/rule", {"cell": [0, 0], "scope": "cell", "rule": {"port": "NW", "op": "add", "k": 0, "out": ["E"]}})

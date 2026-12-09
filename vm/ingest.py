@@ -45,3 +45,42 @@ def web_from(tokens, names, window=1, min_count=2):
         lean = max(LEAN_MIN, min(LEAN_MAX, round(8 * (n - back) / (n + back)) - (1 if n < back else 0)))
         web[(a, b)] = [strength, lean]
     return web
+
+
+def words(text):
+    """Lower-case words of a text (letters and apostrophes), the tokens the rest of this file counts."""
+    import re
+    return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
+
+
+def context_from(tokens, name, size=200, window=1, min_count=2):
+    """An aether-context dict (vm/jobs.py) made from tokens: the commonest `size` words and their web."""
+    names = names_from(tokens, size)
+    web = web_from(tokens, names, window, min_count)
+    return {"format": "aether-context", "version": 1, "name": name,
+            "names": [[n, v] for n, v in sorted(names.items(), key=lambda kv: kv[1])],
+            "web": [[a, b, s, l] for (a, b), (s, l) in sorted(web.items())]}
+
+
+def main():
+    """python3 -m vm.ingest text.txt --name fiction --out fiction.json [--size 200] [--window 1]
+    Makes a context file from a plain text file. Only counts are kept; none of the text is."""
+    import argparse
+    import json
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument("text")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--size", type=int, default=200)
+    ap.add_argument("--window", type=int, default=1)
+    ap.add_argument("--min-count", type=int, default=2)
+    args = ap.parse_args()
+    with open(args.text, encoding="utf-8", errors="replace") as f:
+        data = context_from(words(f.read()), args.name, args.size, args.window, args.min_count)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    print(f"{args.out}: {len(data['names'])} names, {len(data['web'])} links")
+
+
+if __name__ == "__main__":
+    main()

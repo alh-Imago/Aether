@@ -1,0 +1,231 @@
+"""Set file formats for Aether: a context file, a job file and the reply to a job.
+
+All three are plain JSON with a "format" and a "version" at the top, so a program (an LLM's helper, a
+script, the front end) can write and read them without the page, and a file from a later version is
+refused with a clear message instead of being half read.
+
+aether-context   one table of meanings and its web. This is the "initial table" file: auto-filled
+                 (vm/ingest.py), loaded, saved, kept in the library and carried between machines.
+    {"format": "aether-context", "version": 1, "name": "fiction",
+     "names": [["door", 1], ["key", 2]],              # name and the number the cells work with (0..255)
+     "web":   [["door", "key", 5, 3]]}                # earlier, later, strength 1..7, lean -8..+7
+
+aether-job       a batch of token streams to be put through the cells against one context.
+    {"format": "aether-job", "version": 1, "id": "batch-17",
+     "context": "fiction",                            # a name in the library, or a whole context file
+     "learn": false,                                  # false: the web is left exactly as it was
+     "edges": ["N1", "W1"],                           # optional: the earlier and the later lane; see below
+     "streams": [{"id": "a", "tokens": ["door", "key", "lock"]}]}
+
+aether-reply     what came back, one entry per stream, in the same order.
+    {"format": "aether-reply", "version": 1, "id": "batch-17", "context": "fiction", "learn": false,
+     "streams": [{"id": "a", "tokens": 3, "unknown": [[2, "lock"]],   # position and token with no meaning
+                  "pairs": [["door", "key", 5, 3, true]],            # the pairs the cells joined and
+                  "scores": [["fiction", -4.1]], "best": "fiction",  # how the context fits, and whether
+                  "ticks": 9, "finished": true, "stalled": false,    # it is a clear best (see match())
+                  "errors": [], "orphans": []}]}                     # watchdog flags, values left unmatched
+Lanes: a pair is two values meeting at a cell, so a stream goes in twice, once as the "earlier" lane
+(token 1, 2, 3 ...) and once as the "later" lane one place on (token 2, 3, 4 ...). Each tick the cell sees
+one ordered pair. The default lanes are the first two edges that end in the same working cell, earlier
+being the one sorting first in N, E, S, W. A stream of one token has no pairs.
+An unknown token is dropped from the stream and listed, so the reply says "no known relation" for it
+instead of guessing. With learn false every stream starts from the same web and the same cell links, so
+the answers do not depend on the order of the streams; with learn true they do, on purpose, and each
+stream ends with a save point.
+"""
+import copy
+
+from sim.grid import LEAN_MAX, LEAN_MIN, STRENGTH_MAX
+
+CONTEXT, JOB, REPLY = "aether-context", "aether-job", "aether-reply"
+VERSION = 1
+MAX_STREAMS, MAX_TOKENS = 500, 5000
+
+
+def _header(data, kind):
+    if not isinstance(data, dict):
+        raise ValueError(f"this is not an {kind} file")
+    if data.get("format") != kind:
+        raise ValueError(f"this is not an {kind} file (it says '{data.get('format')}')")
+    if data.get("version") != VERSION:
+        raise ValueError(f"{kind} version {data.get('version')} is not one this program reads (it reads {VERSION})")
+
+
+def _text(value, what):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{what} must be a word")
+    return value.strip()
+
+
+# ---- context files --------------------------------------------------------------------------
+def export_context(session, name=None):
+    """The current table and web, or a stored context, as an aether-context dict."""
+    if name is None or name == session.active:
+        snap = session._snap()
+        name = session.active if name is None else name
+    elif name in session.contexts:
+        snap = session.contexts[name]
+    else:
+        raise ValueError(f"no stored context called '{name}'")
+    return {"format": CONTEXT, "version": VERSION, "name": name or "",
+            "names": [list(x) for x in snap["names"]], "web": [list(x) for x in snap["web"]]}
+
+
+def check_context(data):
+    """Validate an aether-context dict and return it as the stored shape {'names': ..., 'web': ...}."""
+    from vm.session import Session   # circular at import time only
+    _header(data, CONTEXT)
+    names, web = data.get("names"), data.get("web", [])
+    if not isinstance(names, list) or not isinstance(web, list):
+        raise ValueError("a context needs a list of names and a list of web links")
+    for entry in names:
+        if not (isinstance(entry, (list, tuple)) and len(entry) == 2):
+            raise ValueError("each name is written [name, number]")
+    check = Session()
+    check.set_context("\n".join(f"{n} = {v}" for n, v in names))   # the table's own rules: unique, a byte
+    known, seen, links = set(check.names.values()), set(), []
+    for entry in web:
+        if not (isinstance(entry, (list, tuple)) and len(entry) == 4):
+            raise ValueError("each web link is written [earlier, later, strength, lean]")
+        a, b, strength, lean = entry
+        if a not in known or b not in known:
+            raise ValueError(f"the link {a} -> {b} uses a name that is not in the table")
+        if not all(isinstance(n, int) and not isinstance(n, bool) for n in (strength, lean)):
+            raise ValueError(f"the link {a} -> {b} needs whole numbers for strength and lean")
+        if not (1 <= strength <= STRENGTH_MAX and LEAN_MIN <= lean <= LEAN_MAX):
+            raise ValueError(f"the link {a} -> {b} is out of range (strength 1 to {STRENGTH_MAX}, "
+                             f"lean {LEAN_MIN} to {LEAN_MAX})")
+        if (a, b) in seen:
+            raise ValueError(f"the link {a} -> {b} is in the file twice")
+        seen.add((a, b))
+        links.append([a, b, strength, lean])
+    return {"names": [[n, v] for v, n in sorted(check.names.items())], "web": sorted(links)}
+
+
+def import_context(session, data, name=None, replace=False):
+    """Put an aether-context file in the library. Returns the name it was stored under."""
+    snap = check_context(data)
+    name = _text(name if name is not None else data.get("name"), "the context's name")
+    if name in session.contexts and not replace:
+        raise ValueError(f"there is already a stored context called '{name}'")
+    if name == session.active:
+        raise ValueError(f"'{name}' is the one in use: switch to another context first")
+    session.contexts[name] = snap
+    return name
+
+
+# ---- jobs -------------------------------------------------------------------------------------
+def check_job(data):
+    _header(data, JOB)
+    _text(data.get("id", "job"), "the job's id")
+    if not isinstance(data.get("learn", False), bool):
+        raise ValueError("learn must be true or false")
+    streams = data.get("streams")
+    if not isinstance(streams, list) or not streams:
+        raise ValueError("a job needs a list of streams")
+    if len(streams) > MAX_STREAMS:
+        raise ValueError(f"a job holds at most {MAX_STREAMS} streams")
+    ids = set()
+    for s in streams:
+        if not isinstance(s, dict) or not isinstance(s.get("tokens"), list):
+            raise ValueError("each stream is {\"id\": ..., \"tokens\": [...]}")
+        sid = _text(str(s.get("id", "")), "a stream's id")
+        if sid in ids:
+            raise ValueError(f"the stream id '{sid}' is used twice")
+        ids.add(sid)
+        if not 1 <= len(s["tokens"]) <= MAX_TOKENS:
+            raise ValueError(f"stream '{sid}' needs 1 to {MAX_TOKENS} tokens")
+        if not all(isinstance(t, str) and t.strip() for t in s["tokens"]):
+            raise ValueError(f"stream '{sid}' has a token that is not a word")
+    context = data.get("context")
+    if not isinstance(context, (str, dict)) or context == "":
+        raise ValueError("a job needs a context: a stored name, or a whole context file")
+
+
+def _lanes(session):
+    """The two edges that end in one cell and that the cell has a pair rule for, earlier lane first (the
+    side sorting first in N, E, S, W), or an error saying the grid has no such cell."""
+    order = {"N": 0, "E": 1, "S": 2, "W": 3}
+    by_cell = {}
+    for edge, cell in session.feeds().items():
+        by_cell.setdefault(tuple(cell), {}).setdefault(edge[0], []).append(edge)
+    for cell in sorted(by_cell):
+        for (port, _), _rule in session.grid.rules.get(cell, {}).items():
+            if len(port) == 2 and all(side in by_cell[cell] for side in port):
+                first, second = sorted(port, key=order.get)
+                return [sorted(by_cell[cell][first])[0], sorted(by_cell[cell][second])[0]]
+    raise ValueError("this grid has no cell with a pair rule that two inputs end in: set the cells up first, "
+                     "or give edges")
+
+
+def run_job(session, job):
+    """Put every stream of the job through the cells and give back an aether-reply. The session itself is
+    not disturbed (the work is done on a copy); with learn true the learned context is also stored back in
+    the library under its name and returned in the reply."""
+    check_job(job)
+    work = copy.deepcopy(session)
+    context = job["context"]
+    if isinstance(context, dict):
+        name, snap = _text(context.get("name", "(job)") or "(job)", "the context's name"), check_context(context)
+        work.contexts[name] = snap
+    else:
+        name = context
+        if name not in work.contexts:
+            raise ValueError(f"no stored context called '{name}'")
+        if name == work.active:
+            work.contexts[name] = work._snap()
+        snap = work.contexts[name]
+    work.pending, work.web_missed = {}, {}
+    work.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))
+    work.web = {(a, b): [s, l] for a, b, s, l in snap["web"]}
+    work.active = name
+    edges = job.get("edges") or _lanes(work)
+    if not (isinstance(edges, list) and len(edges) == 2 and edges[0] != edges[1]):
+        raise ValueError("edges must be two different input names: the earlier lane and the later lane")
+    for e in edges:
+        work.edge_cell(e)                      # a bad edge name is an error here, not mid-batch
+    learn = job.get("learn", False)
+    by_name = {n.lower() for n in work.names.values()}
+    start = (copy.deepcopy(work.grid.links), copy.deepcopy(work.grid.pair_table),
+             copy.deepcopy(work.web), copy.deepcopy(work.pending))
+    streams = []
+    for s in job["streams"]:
+        if not learn:
+            work.grid.links, work.grid.pair_table, work.web, work.pending = copy.deepcopy(start)
+        work.reset()
+        work.clear_map()
+        work.clear_errors()
+        known, unknown = [], []
+        for i, token in enumerate(s["tokens"]):
+            if token.strip().lower() in by_name:
+                known.append(token.strip())
+            else:
+                unknown.append([i, token])
+        before = set(work.web)
+        work.queue(edges[0], known[:-1])
+        work.queue(edges[1], known[1:])
+        limit = 200 + 40 * len(known)
+        t0, spent = work.grid.tick, 0
+        while work.busy() and spent < limit:
+            work.step()
+            spent += 1
+        ranked = work.match()
+        pairs = [[a, b, *(work.pending.get((a, b)) or work.web.get((a, b)) or (0, 0)), (a, b) in before]
+                 for a, b in sorted(work.live_map)]
+        entry = {"id": str(s["id"]), "tokens": len(s["tokens"]), "unknown": unknown, "pairs": pairs,
+                 "scores": [[m["name"], m["score"]] for m in ranked],
+                 "best": next((m["name"] for m in ranked if m["best"]), None),
+                 "ticks": work.grid.tick - t0, "finished": not work.busy(), "stalled": bool(work.grid.deadlocked),
+                 "errors": [[code, c[0], c[1], d] for t, code, c, d in work.grid.errors],
+                 "orphans": work.orphans()}
+        if learn:
+            work.commit()                      # each stream ends with a save point
+        streams.append(entry)
+    reply = {"format": REPLY, "version": VERSION, "id": str(job.get("id", "job")), "context": name,
+             "learn": learn, "streams": streams}
+    if learn:
+        reply["learned"] = export_context(work, name)
+        session.contexts[name] = {"names": reply["learned"]["names"], "web": reply["learned"]["web"]}
+        if session.active == name:
+            session.web = {(a, b): [s, l] for a, b, s, l in reply["learned"]["web"]}
+    return reply

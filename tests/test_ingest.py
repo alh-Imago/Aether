@@ -34,3 +34,15 @@ class IngestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContextFileFromTextTests(unittest.TestCase):
+    def test_the_made_file_is_one_the_loader_accepts(self):
+        from vm import jobs
+        from vm.ingest import context_from, words
+        text = words("The door key. The door key; the door's key, a lock and the door key.")
+        data = context_from(text, "tiny", size=10, min_count=1)
+        self.assertEqual((data["format"], data["name"]), ("aether-context", "tiny"))
+        snap = jobs.check_context(data)
+        self.assertTrue(snap["names"] and snap["web"])
+        self.assertIn("door's", [n for n, _ in snap["names"]])
