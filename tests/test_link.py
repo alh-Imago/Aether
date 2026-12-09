@@ -650,3 +650,43 @@ class LinkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MatcherScoreTests(unittest.TestCase):
+    def _two(self, web_a, web_b):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_web_rules(0, 7, 0)             # no automatic save points
+        s.set_context("door = 9\nkey = 4\nboot = 3")
+        s.web = web_a
+        s.store_context("a")
+        s.web = web_b
+        s.store_context("b")
+        return s
+
+    def test_a_tie_is_no_clear_best(self):
+        s = self._two({("door", "key"): [4, 4]}, {("door", "key"): [4, 4]})
+        s.live_map = {("door", "key")}
+        ranked = s.match()
+        self.assertEqual(ranked[0]["score"], ranked[1]["score"])
+        self.assertFalse(any(m["best"] for m in ranked))
+
+    def test_a_small_lead_is_not_enough_but_a_big_one_is(self):
+        # b also knows another pair, so door-key is a little less of what it has seen: a small lead
+        s = self._two({("door", "key"): [4, 4]}, {("door", "key"): [4, 4], ("key", "boot"): [3, 4]})
+        s.live_map = {("door", "key")}
+        self.assertFalse(any(m["best"] for m in s.match()))
+        # b has seen door-key once and a lot of other things: a clear lead for a
+        s = self._two({("door", "key"): [7, 4]},
+                      {("door", "key"): [1, 4], ("key", "boot"): [7, 4], ("boot", "door"): [7, 4]})
+        s.live_map = {("door", "key")}
+        ranked = s.match()
+        self.assertEqual((ranked[0]["name"], ranked[0]["best"]), ("a", True))
+
+    def test_a_bigger_web_gets_no_free_points(self):
+        big = {("door", "key"): [3, 4], ("key", "boot"): [3, 4], ("boot", "door"): [3, 4],
+               ("boot", "key"): [3, 4], ("key", "door"): [3, 4]}
+        s = self._two({("door", "key"): [3, 4]}, big)
+        s.live_map = {("door", "key")}
+        ranked = {m["name"]: m for m in s.match()}
+        self.assertGreater(ranked["a"]["score"], ranked["b"]["score"])

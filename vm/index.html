@@ -129,7 +129,7 @@
       <label>seed at most <input id="wseed" type="number" min="0" max="7" value="7" style="width:3.5em"> strength</label>
       <h3>Stored contexts</h3>
       <div class="hint">Store the table and web under a name. The matcher compares the pairs seen in the traffic
-        so far (the live map) with each stored web: shared pairs over all pairs. Switching keeps what was learned
+        so far (the live map) with each stored web and scores how well each web explains them (a log-likelihood: higher is better, bigger webs get no free points); the best is only marked when it leads by about 7 to 1. Switching keeps what was learned
         with the context it came from.</div>
       <input id="cname" placeholder="name, e.g. house" style="width:10em"> <button id="storectx">Store as</button>
       <button id="bestctx">Switch to best match</button> <button id="clearmap">Clear live map</button>
@@ -505,12 +505,13 @@ function drawLibrary() {
   if (!S.contexts.length) return;
   const t = el("table"); box.appendChild(t);
   const head = t.insertRow();
-  ["context", "links", "matches live map", ""].forEach(h => head.appendChild(el("th", "", h)));
+  ["context", "links", "live pairs known", "score", ""].forEach(h => head.appendChild(el("th", "", h)));
   S.contexts.forEach(c => {
     const row = t.insertRow();
     row.appendChild(el("td", "", c.name + (c.active ? " (in use)" : "")));
     row.appendChild(el("td", "", `${c.links}`));
-    row.appendChild(el("td", "", `${c.shared} of ${c.union}` + (c.best ? "  best" : "")));
+    row.appendChild(el("td", "", `${c.shared} of ${S.live_map}`));
+    row.appendChild(el("td", "", `${c.score}` + (c.best ? "  best" : "")));
     const cell = row.insertCell();
     if (!c.active) { const b = el("button", "", "Switch"); b.onclick = () => call("/switch", {name: c.name}); cell.appendChild(b); }
     const d = el("button", "", "Delete"); d.onclick = () => call("/dropcontext", {name: c.name}); cell.appendChild(d);

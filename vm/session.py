@@ -1,12 +1,13 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
-from fractions import Fraction
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
+from vm.scoring import web_score
 from sim.grid import sign, turning, STEP, OPPOSITE, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
 MAX_EXPIRE = 255
+MATCH_MARGIN = 2.0   # log-likelihood lead (about 7 to 1) a context needs to be called the clear best
 PAIRS = tuple(a + b for a in PORTS for b in PORTS if a != b)
 LOG_KEPT = 200
 OUT_KEPT = 50
@@ -142,17 +143,26 @@ class Session:
         self.live_map = set()
 
     def match(self):
-        """Rank the stored contexts by how much of the live map they hold:
-        shared pairs over all pairs between the two (no weights, as in Hex-N)."""
-        live, ranked = self.live_map, []
+        """Rank the stored contexts by how well their webs explain the pairs seen so far (the live
+        map). The score is a log-likelihood from the web's strengths (vm/scoring.py), so a bigger
+        web gets no free points. `shared` and `union` are still counted for display. A context is
+        the clear best only if it holds at least one live pair and beats the runner-up by
+        MATCH_MARGIN (about 7 to 1); otherwise nothing is called best."""
+        live, ranked = sorted(self.live_map), []
         for name, snap in self.contexts.items():
-            keys = set(self.web) if name == self.active else {(a, b) for a, b, _, _ in snap["web"]}
-            ranked.append({"name": name, "links": len(keys), "shared": len(live & keys),
-                           "union": len(live | keys), "active": name == self.active})
-        ranked.sort(key=lambda m: (-Fraction(m["shared"], m["union"]) if m["union"] else 0, m["name"]))
+            if name == self.active:
+                web, vocab = {k: list(v) for k, v in self.web.items()}, len(self.names)
+            else:
+                web = {(a, b): [st, ln] for a, b, st, ln in snap["web"]}
+                vocab = len(snap["names"])
+            keys = set(web)
+            ranked.append({"name": name, "links": len(keys), "shared": len(set(live) & keys),
+                           "union": len(set(live) | keys), "active": name == self.active,
+                           "score": round(web_score(web, live, max(vocab, 2)), 2)})
+        ranked.sort(key=lambda m: (-m["score"], m["name"]))
         for i, m in enumerate(ranked):
-            m["best"] = (i == 0 and m["shared"] > 0 and (len(ranked) == 1 or
-                         Fraction(m["shared"], m["union"]) > Fraction(ranked[1]["shared"], ranked[1]["union"])))
+            m["best"] = (i == 0 and m["shared"] > 0 and
+                         (len(ranked) == 1 or m["score"] - ranked[1]["score"] >= MATCH_MARGIN))
         return ranked
 
     def switch_to_best(self):
