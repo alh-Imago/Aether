@@ -14,7 +14,7 @@ class ScoringTests(unittest.TestCase):
 
     def test_a_bigger_web_gets_no_free_points(self):
         small = {("a", "b"): [3, 1]}
-        big = dict(small, **{(f"x{i}", f"y{i}"): [3, 1] for i in range(200)})
+        big = {**small, **{(f"x{i}", f"y{i}"): [3, 1] for i in range(200)}}
         self.assertGreater(web_score(small, [("a", "b")], 300), web_score(big, [("a", "b")], 300))
         self.assertGreater(web_total(big), web_total(small))
 
