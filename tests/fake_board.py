@@ -58,12 +58,16 @@ class FakeBoard:
     def do_P(self, args):
         cell, port, value = args
         self.grid.inject((cell % W, cell // W), "NESW"[port], value)
+        self.settle()            # the grid is far faster than the link: it is quiet before the next packet
 
-    def do_Q(self, _):
+    def settle(self):
         try:
             self.grid.run(1000)
         except RuntimeError:     # the simulator raises on a stall; the board just stays busy
             pass
+
+    def do_Q(self, _):
+        self.settle()
         for _, (x, y), side, value in self.grid.outputs:
             number = {"N": x, "E": W + y, "S": W + H + x, "W": 2 * W + H + y}[side]
             self.outbuf += bytes([ord("o"), number, value, 4])

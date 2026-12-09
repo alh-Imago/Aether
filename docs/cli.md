@@ -56,9 +56,11 @@ contexts; the card follows it (`vm/card.py`).
   with `WATCH=1 fpga/build_tang.sh pair`. `card connect --shift N` sets how often the scanner visits.
 - Names, the web, matching and jobs stay on the computer: the board works on numbers and has no command to
   write link state. `serve` with the card as target makes the page drive the card too.
-- `job` and `calibrate` go to the card too when it is the target: each stream is sent as pairs, one packet at a
-  time, with the rules loaded fresh for every stream (a few hundred bytes of config each, so a batch is slower than
-  on the simulator). The scores match the simulator's, but a pair's strength and lean in the reply are the web's own,
+- `job` and `calibrate` go to the card too when it is the target. The rules go in once per job; each stream starts
+  with a reset (held values and traffic cleared, rules and the board's links kept; a job's scores do not depend on
+  the links) and then goes in as bursts of up to 64 pairs with one Q per burst, because the grid takes a packet in
+  microseconds and the serial link takes 350 for it, so nothing needs to wait for an answer between packets.
+  A board that goes quiet mid-burst is reported as stalled, the rules are sent again, and the job carries on. The scores match the simulator's, but a pair's strength and lean in the reply are the web's own,
   because the board does not say which pairs met. A learning job (`"learn": true`) is refused on the card.
 - Checked against a stand-in that speaks the board's serial protocol (`tests/fake_board.py`), not against a real
   card yet. The board's own logic is covered by the RTL tests.
@@ -67,4 +69,4 @@ A small self-contained check of jobs and calibration (a made-up language, no tex
 the card, with the card's answers compared to the simulator's and the times printed:
 
     python3 -m examples.card_job_test
-    python3 -m examples.card_job_test --card [PORT] [--streams 15] [--length 30]
+    python3 -m examples.card_job_test --card [PORT] [--streams 15] [--length 30] [--slow]

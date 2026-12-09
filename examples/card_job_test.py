@@ -3,6 +3,7 @@
     python3 -m examples.card_job_test                  the simulator
     python3 -m examples.card_job_test --card           the card (finds the Tang), compared with the simulator
     python3 -m examples.card_job_test --card /dev/ttyUSB2 --streams 10 --length 20
+    python3 -m examples.card_job_test --card --slow    one packet and one answer at a time (the old way), to compare times
 
 A made-up language, so no text is needed: three "authors" share a 40-word table, and each has its own
 favourite successor for every word. A web per author is built from a long text of theirs (vm/ingest.py);
@@ -96,11 +97,15 @@ def main():
     ap.add_argument("--card", nargs="?", const="", default=None, metavar="PORT")
     ap.add_argument("--streams", type=int, default=15, help="calibration streams per author")
     ap.add_argument("--length", type=int, default=30, help="words a stream")
+    ap.add_argument("--slow", action="store_true", help="one packet and one answer at a time, to compare times")
     args = ap.parse_args()
     factory = None
     if args.card is not None:
         from vm.card import Card
-        factory = lambda s: Card.open(args.card or None)
+        def factory(s):
+            card = Card.open(args.card or None)
+            card.pipeline = not args.slow
+            return card
     raise SystemExit(0 if run(factory, args.streams, args.length) else 1)
 
 

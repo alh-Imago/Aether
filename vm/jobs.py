@@ -165,12 +165,19 @@ def _lanes(session):
 
 
 def _run_on_card(work, card, edges, known):
-    """One stream through the board, a pair at a time: the earlier value, then the later. The board does not
-    say which pairs met, so the live map is the adjacent pairs of the stream. Returns the values sent."""
-    card.stale = True                          # rules again, which also starts the board's links fresh
+    """One stream through the board. The board does not say which pairs met, so the live map is the adjacent
+    pairs of the stream. By default the pairs go in as bursts (Card.run_pairs); with card.pipeline False one
+    packet and one answer at a time, as before, which is slower and gives the same scores.
+    Returns the values sent."""
     work.card_stalled = False
     pairs = list(zip(known, known[1:]))
     work.live_map = set(pairs)
+    if card.pipeline:
+        number = {n.lower(): v for v, n in work.names.items()}
+        note = card.run_pairs(work, edges, [(number[a.lower()], number[b.lower()]) for a, b in pairs])
+        work.card_stalled = bool(note)
+        return 2 * len(pairs)
+    card.stale = True                          # rules again, which also starts the board's links fresh
     sent = 0
     for i, (first, second) in enumerate(pairs):
         work.queue(edges[0], [first])
@@ -219,6 +226,8 @@ def run_job(session, job, raw=False, card=None):
         work.edge_cell(e)                      # a bad edge name is an error here, not mid-batch
     learn = job.get("learn", False)
     by_name = {n.lower() for n in work.names.values()}
+    if card is not None:
+        card.stale = True                      # the rules go in once, at the first stream
     start = (copy.deepcopy(work.grid.links), copy.deepcopy(work.grid.pair_table),
              copy.deepcopy(work.web), copy.deepcopy(work.pending))
     streams = []

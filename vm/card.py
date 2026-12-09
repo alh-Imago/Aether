@@ -31,6 +31,7 @@ class Card:
         self.shift = shift         # watchdog: one scanner visit per 2**shift clocks
         self.limit = 0
         self.count = 0             # outputs seen, used as their "tick" (the card has no tick to read)
+        self.pipeline = True       # jobs send a stream as bursts (run_pairs), not a packet and an answer at a time
         self.stray = 0             # bytes found waiting from the board at a reload or reset, and thrown away
         identify(link)
         self.has_flags = self._probe_flags()
@@ -77,7 +78,7 @@ class Card:
 
     def reset(self, drain=True):
         if drain:
-            self.stray += self.drain()
+            self.stray += self.drain(0.01)
         self.link.write(b"R")
         got = self.link.read(1)
         if got != b"r":
@@ -132,6 +133,37 @@ class Card:
             self.count += 1
             window.append([self.count, value])
             del window[:-OUT_KEPT]
+
+    def run_pairs(self, session, edges, pairs, segment=64, fresh=True):
+        """Send (earlier, later) pairs of byte values as bursts: for each pair the earlier value into
+        edges[0] and the later into edges[1], `segment` pairs to a burst, then one Q for the whole burst.
+        The board takes a packet in a few microseconds and the link takes 350 for it, so queues never build
+        and nothing needs to wait for an answer between packets. `fresh` clears held values and traffic first
+        (R) so the pairs do not meet leftovers of an earlier stream; the rules stay, and so do the board's
+        links, which a job's scores do not depend on. Returns a note if the board stalled, else None."""
+        if self.stale:
+            self.load(session)
+        elif fresh:
+            self.reset()
+        (c0, p0), (c1, p1) = (session.edge_cell(e) for e in edges)
+        note = None
+        for lo in range(0, len(pairs), segment):
+            burst = b"".join(packet_frame(c0, p0, a & 255) + packet_frame(c1, p1, b & 255)
+                             for a, b in pairs[lo:lo + segment])
+            self.link.write(burst + b"Q")
+            try:
+                ok = self._collect(session)
+            except TimeoutError:           # the board lost its place in a stalled burst: start it again
+                self.stray += self.drain()
+                self.stale = True
+                note = "no answer from the board: it is probably stalled, the rules will be sent again"
+                break
+            if not ok:
+                note = f"the card is stalled in pair {lo + 1} onwards"
+                break
+        if self.has_flags and self.limit:
+            self._flags(session, wait=0.5 if note else 0.0)
+        return note
 
     # ---- watchdog and flags ------------------------------------------------------------------
     def watchdog(self, limit, shift=None):

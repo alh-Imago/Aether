@@ -219,8 +219,30 @@ class JobsOnTheCardTests(unittest.TestCase):
             self.assertEqual(([x[:2] + x[4:] for x in a["pairs"]], a["scores"], a["best"], a["unknown"]),
                              ([x[:2] + x[4:] for x in b["pairs"]], b["scores"], b["best"], b["unknown"]))
         self.assertTrue(all(x["finished"] and not x["stalled"] for x in on_card["streams"]))
-        self.assertEqual(board.loads, 3)               # the rules went in fresh for every stream
+        self.assertEqual(board.loads, 1)               # the rules went in once, each stream started with a reset
+        self.assertEqual(board.sent.count("Q"), 3)     # and each stream was one burst with one Q
         self.assertEqual(s.queues, {})
+        slow = Card(FakeBoard(s))
+        slow.pipeline = False                          # a packet and an answer at a time, as before
+        again = jobs.run_job(s, job, card=slow)
+        self.assertEqual(slow.link.loads, 3)
+        self.assertGreater(slow.link.sent.count("Q"), 3)
+        for a, b in zip(on_card["streams"], again["streams"]):
+            self.assertEqual((a["pairs"][:0], a["scores"], a["best"]), (b["pairs"][:0], b["scores"], b["best"]))
+
+    def test_a_board_that_goes_quiet_in_a_burst_is_reported_and_the_job_goes_on(self):
+        from vm import jobs
+        s = self.library()
+        board = FakeBoard(s)
+        card = Card(board)
+        quiet = board.do_Q
+        board.do_Q = lambda _: None                    # never answers the Q
+        reply = jobs.run_job(s, self.job([["door", "key", "boot"]]), card=card)
+        self.assertTrue(reply["streams"][0]["stalled"])
+        self.assertTrue(card.stale)                    # the rules will be sent again
+        board.do_Q = quiet
+        reply = jobs.run_job(s, self.job([["door", "key", "boot"]]), card=card)
+        self.assertFalse(reply["streams"][0]["stalled"])
 
     def test_the_same_commands_reach_the_card_through_act(self):
         s = self.library()
