@@ -996,3 +996,30 @@ trained on the first half; host side.
   concept table, and it means more text per context would help it (not tested).
 - Gap to close: 8-12 points of accuracy, mostly at short streams. Candidates: better vectors/coverage, a bigger
   table (the name table is 8 bits, so not on today's card), links that skip a word.
+
+### Three authors, several books each, plus writers no context knows (9 Dec 2026)
+`TABLEOPTS=... bash examples/authors_calibrate.sh` (200-word streams; needs the Gutenberg texts). Contexts: Kipling =
+Jungle Book, Just So, Puck (about 220k words); Dickens = Copperfield, Great Expectations, Christmas Carol, Drood (about
+520k); Defoe = Crusoe, Moll (about 190k). Held-out books: Kim, A Tale of Two Cities, Sheppard (first half calibrates,
+second half tests: 300 streams). Book 14 (an anthology, one story per writer): the Defoe (Mrs Veal) and Dickens (Boots at
+the Holly-Tree Inn) stories are 60 extra in-set streams; the 11 other writers (Hogg, Irving, Hawthorne, Poe, Brown,
+Stockton, Twain, Harte, Hardy, James, Stevenson) are 330 streams that no context knows. Story spans were cut by line
+number, so each may include a few paragraphs of the editor's introduction.
+
+| table | held-out books: top right (of 300) | clear best called / right | Book 14 in-set: top right (of 60) | out-of-set: clear best claimed (of 330) |
+|---|---|---|---|---|
+| plain top-200 | 182 (61%) | 95 / 67 (71%) | 25 (42%) | 52 (16%) |
+| neighbour clusters | 180 (60%) | 123 / 86 (70%) | 50 (83%) | 68 (21%) |
+| GloVe vectors | 188 (63%) | 161 / 117 (73%) | 48 (80%) | 120 (36%) |
+
+- More training text did not lift author identification: 60-63% on whole held-out books, no better than the
+  earlier smaller test (not strictly comparable: different held-out books; Sheppard is a 1724 pamphlet and Two
+  Cities is unlike the Dickens trained on).
+- Clear best is not safe against strangers. With a 90% target calibrated on the held-out books, a clear best is
+  still claimed for 16-36% of streams by writers no context has seen, and most with the vector table (it calls
+  more of everything). With no "none of these" class the matcher always has to name someone; the top score for
+  strangers goes mostly to Defoe's context (his is the smallest, so its offset is the least reliable).
+- The concept tables (neighbours, vectors) do much better than the plain table on the Book 14 stories (80-83% against
+  42%), but that is 60 streams from two stories: a hint, not a result.
+- Next: an explicit "none of these" test for clear best (calibrate its margin on out-of-set streams too), and per-author
+  breakdown to see which pairs are confused.
