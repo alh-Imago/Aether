@@ -819,3 +819,19 @@ Alan's aim: Aether as a side helper to an LLM, which sends batches of tokenised 
 - Order starts to pay from about 40 words: the weighted 3-bit web and full-count bigrams are 3 to 4 points ahead of word counts at 80 words (76 and 77 against 73), level at 20, and no better below. The gain is real but modest. The weighted 3-bit web again loses almost nothing against full counts. The Session matcher's score (shared pairs over all pairs) is 3 to 7 points behind everything else and is the thing to fix.
 - With the commonest-tokens table (names and subject words in, one run of 800 trials) word counts win outright (82% against 71 to 82% at 80 words): subject words carry more than order, as before.
 - Limits: one book per author for three of the four (same story in train and test), authors from different decades and styles, one tokeniser.
+
+## 2026-12-09, author test across different books (Gutenberg text, counts only)
+
+`EQUAL=1 N=1000 python3 -m examples.author_test Aguilar=v1,v2 Kipling=jungle_book,kim Dickens=copperfield,two_cities`: three authors, each trained on one book and tested on a DIFFERENT book by the same author, then the reverse. Equal amounts of text per context (52,346 words one way, 106,614 the other), 1000 streams per author per length (3000 trials a cell, about 0.9 points of noise), guessing 33%. Table: the 255 commonest tokens shared by all three authors (names and subject words dropped). The Defoe file attached for Moll Flanders was the LibriVox audio-reading page (3,664 words of licence text, no novel), so Defoe is left out of this run.
+
+| stream words | train short, test long: bag NB / weighted web / full bigrams | train long, test short: bag NB / weighted web / full bigrams |
+|---|---|---|
+| 5 | 46 / 46 / 46 | 51 / 50 / 50 |
+| 10 | 52 / 53 / 53 | 55 / 56 / 56 |
+| 20 | 56 / 58 / 58 | 61 / 62 / 60 |
+| 40 | 59 / 62 / 65 | 67 / 69 / 70 |
+| 80 | 65 / 71 / 72 | 72 / 77 / 79 |
+
+- Order helps, and it holds when the test book is not the training book: at 80 words the weighted 3-bit web is 5 to 6 points ahead of word counts and full bigrams 7 points ahead, in both directions; at 40 words 3 to 6 points; at 20 words level; no gain below. Stronger than the same-book split (3 to 4 points at 80 words), so the earlier result was not an artefact of shared story.
+- The weighted web is within 1 to 2 points of full-count bigrams; the Session matcher's shared-over-union score trails by 3 to 12 points and should be replaced.
+- Limits: three authors; style differs also by decade; Kim and The Jungle Book are both Kipling but differ in form; the ordered gain is modest (a few points) and appears only from about 40 words, so it matters for long streams, not for single pairs.
