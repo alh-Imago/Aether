@@ -306,6 +306,23 @@ class LinkTests(unittest.TestCase):
                 s.set_context(bad)
         self.assertEqual(len(s.names), 2)
 
+    def test_the_web_starts_new_links(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_context("door = 9\nkey = 4")
+        for _ in range(3):
+            s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(s.web[("door", "key")], [3, 3])
+        # a fresh cell (links wiped, web kept) starts from what the web knows
+        s.grid.links = {}
+        s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        link = [v for k, v in s.grid.links.items()][0]
+        self.assertEqual(link[:2], (4, 4))
+        # an unknown pair starts from nothing
+        s.grid.links = {}
+        s.queue("N1", ["key"]); s.queue("W1", ["door"]); s.run()
+        self.assertEqual([v[:2] for v in s.grid.links.values()], [(1, -1)])
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()

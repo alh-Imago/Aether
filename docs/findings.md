@@ -393,3 +393,12 @@ must not be lost when the table changes.
 - Not yet: the web does not steer anything; it records. Whether cell links
   should be keyed by meaning rather than by side is the open design question.
 
+### The web now starts links (same day)
+
+A learning cell that meets a pair of values for the first time starts its link
+from the web's strength and lean for those two names, instead of from zero. So a
+cell that was wiped, moved, or sits in a new grid inherits what other cells (or
+an earlier session) found. A pair the web has never seen starts from nothing.
+Seeding is for joins only, and the web is still not faded. A map of connections
+(names on a ring, line thickness = times met, green/orange = lean, dashed grey =
+waiting for its name) sits above the web table.

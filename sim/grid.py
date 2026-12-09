@@ -148,6 +148,7 @@ class Grid:
         self.expire = expire  # arrivals a waiting value survives
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
+        self.prior = None  # optional: (cell, key, first, value) -> (strength, lean) to start a new link from
         self.reset()
 
     def reset(self, keep_links=False):
@@ -286,7 +287,11 @@ class Grid:
                 result &= 0xFF
             now = (0, 0)
             if rule.link:   # meeting counts even if the result is blocked
-                strength, lean, _ = self.links.get((cell, key), (0, 0, 0))
+                start = self.links.get((cell, key))
+                if start is None:   # a new link may start from what is already known
+                    seed = self.prior(cell, key, first, value) if self.prior and note == "joins" else None
+                    start = tuple(seed) + (0,) if seed else (0, 0, 0)
+                strength, lean, _ = start
                 now = (min(STRENGTH_MAX, strength + 1),
                        max(LEAN_MIN, min(LEAN_MAX, lean + (
                            0 if result is None else sign(result)))))

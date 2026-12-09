@@ -32,6 +32,7 @@ class Session:
         if not 0 <= expire <= MAX_EXPIRE:
             raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
         self.grid = Grid(width, height, mode, depth, expire)
+        self.grid.prior = self._prior
         self.history = []  # what the linked rules did; survives reset
         # The context: one name per number, and the web of links the cells have
         # found between meanings. The web is keyed by name (an unnamed number is
@@ -64,6 +65,10 @@ class Session:
             names[value] = word
             used.add(word.lower())
         self.names = names
+
+    def _prior(self, cell, key, first, value):
+        """A cell meeting a pair the web already knows starts its link from the web."""
+        return self.web.get((self.label(first), self.label(value)))
 
     def web_list(self):
         def part(label):
@@ -249,6 +254,7 @@ class Session:
                 self.grid.inject(cell, port, self.queues[name].pop(0))
                 if not self.queues[name]:
                     del self.queues[name]
+        self.grid.prior = self._prior   # load() swaps the session's guts
         self.grid.step()
         for tick, (x, y), port, value in self.grid.outputs[self.seen_outputs:]:
             index = x if port in "NS" else y
