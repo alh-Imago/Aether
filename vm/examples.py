@@ -104,6 +104,29 @@ LEARNING_LINK = _setup(_WIRES + [
     _rule(1, 1, "SE", "opposite", op="sub", swap=True, link=3, fade=3),
 ])
 
-EXAMPLES = {"learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
+# Two levels. Cells 1,1 and 2,2 each learn about their own pair of inputs:
+#   1,1   N1 and W1 (N minus W)    not yet established: out at E1
+#   2,2   N2 and E2 (N minus E)    not yet established: out at S2
+# Once a link there is strong enough, its answers turn instead, into cell 1,2,
+# which learns whether those two established answers go together (adds them):
+#   1,2   not yet established: out at S1.   Established: out at W2.
+# So anything at W2 says: both pairs are established AND they keep meeting.
+_LEVELS = {(1, 1), (2, 2), (1, 2)}
+
+
+def _linked_pair(x, y, a, b, out, op):
+    """Both arrival orders of one linked pair; a sub is always a minus b."""
+    return [_rule(x, y, a + b, [out], op=op, link=3, fade=3),
+            _rule(x, y, b + a, [out], op=op, swap=op == "sub", link=3, fade=3)]
+
+
+TWO_LEVELS = _setup(
+    [_rule(x, y, side, "opposite") for y in range(4) for x in range(4)
+     if (x, y) not in _LEVELS for side in "NESW"]
+    + _linked_pair(1, 1, "N", "W", "E", "sub")
+    + _linked_pair(2, 2, "N", "E", "S", "sub")
+    + _linked_pair(1, 2, "N", "E", "S", "add"))
+
+EXAMPLES = {"two levels": TWO_LEVELS, "learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
              "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

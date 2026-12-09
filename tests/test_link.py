@@ -182,6 +182,33 @@ class LinkTests(unittest.TestCase):
         s.forget()
         self.assertEqual(s.state()["history"], [])
 
+    def test_two_levels(self):
+        s = Session()
+        s.load(EXAMPLES["two levels"])
+
+        def send(**values):
+            s.outputs = {}   # not reset(): that would empty the waiting queues
+            for name, got in values.items():
+                s.queue(name, got)
+            s.run()
+            return {k: [v for _, v in got] for k, got in s.outputs.items()}
+
+        def waiting():
+            return [(row[:3], row[3]) for row in s.state()["waiting"]]
+
+        # the third meeting turns into the upper cell, which has no partner yet
+        self.assertEqual(send(N1=[9] * 3, W1=[4] * 3), {"E1": [5, 5]})
+        self.assertEqual(waiting(), [([1, 2, "N"], [5])])
+        self.assertEqual(send(N2=[8] * 3, E2=[1] * 3), {"S2": [7, 7], "S1": [12]})
+        self.assertEqual(send(N1=[9] * 2, W1=[4] * 2, N2=[8] * 2, E2=[1] * 2),
+                         {"S1": [12], "W2": [12]})
+        self.assertEqual({cell: link[:2] for (cell, _), link in s.grid.links.items()},
+                         {(1, 1): (5, 5), (2, 2): (5, 5), (1, 2): (3, 3)})
+        # a value left waiting never ages: it joins whatever comes much later
+        send(N1=[100], W1=[1])
+        self.assertEqual(waiting(), [([1, 2, "N"], [99])])
+        self.assertEqual(send(N2=[8], E2=[1]), {"W2": [106]})
+
     def test_bad_settings_refused(self):
         for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True},
                    {"link": 2, "fade": 16}, {"fade": 2}):

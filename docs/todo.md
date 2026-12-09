@@ -15,11 +15,13 @@ Next
 - [x] Weighted links, first rules, in simulator and front end (2026-12-08).
 - [x] Links: strength from meeting, fading, no lock, per cell (simulator).
 - [ ] Links: tune the strength needed and fade rate by trying them.
-- [ ] A larger model: relating things that arrive at different cells.
+- [x] A larger model: two levels of links (2026-12-09, PC; card job added).
+- [ ] Should a waiting value age out, as links do?
+- [ ] Run the two-level job on Alan's Tang.
 - [x] Weighted links in the hardware cell; Tang cost measured (2026-12-08).
 - [x] Run the link jobs on Alan's Tang (2026-12-09, all pass).
 - [ ] Measure speed with fading links (expect about 20 clocks more per firing).
-- [ ] Kintex build: same cell, new wrapper (the card has JTAG only, no UART).
+- [ ] Kintex build: same cell, new wrapper; reuse S-Core's JTAG link (`docs/kintex.md`).
 - [ ] Size: mixed cell types, or one set of logic shared between several cells?
 - [ ] Where, next level: should pair rules also look at each value's route
   (history)? Origin or treatment tags later if a job needs them.

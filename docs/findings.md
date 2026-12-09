@@ -338,3 +338,20 @@ read back from the card: N>W 3/+3; N>W 3/-3; after the fade-and-return job
 E>S 6/+6 and N>W 3/+5. Speed with no fading link is unchanged: 3 clocks per
 pair, 8.99 million pairs/s, nothing lost. Speed with fading not yet measured.
 
+## 2026-12-09, two levels of links (4 x 4 example "two levels")
+
+No new cell behaviour. Cells 1,1 and 2,2 each learn one pair. Unestablished
+answers leave the grid; established ones turn into cell 1,2, which learns
+whether the two go together. Output at W2 therefore means both pairs are
+established and have met three times at the top cell.
+
+- Learning is layered by routing alone: the top cell sees only what the lower
+  links have established.
+- A value waiting at the top cell never ages. Link strength fades, queued values
+  do not, so an old answer can pair with a much later one (tested: 99 left
+  waiting joins the next 7). For context use this probably needs a rule.
+- Which arrival order a cell learns depends on route length. In the front end
+  cell 2,2 sees E before N (one hop against two); sent one at a time to the
+  board it sees N before E. Each order is a separate link.
+- Pressing Reset between sends empties the waiting queues (links are kept).
+

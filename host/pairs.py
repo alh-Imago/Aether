@@ -42,6 +42,8 @@ JOBS = [
     ("link, leans the other way", "learning link", "N1=4 W1=9 " * 3),
     ("link, fades and returns", "learning link",
      "N1=9 W1=4 " * 3 + "E1=8 S1=1 " * 6 + "N1=9 W1=4 " * 2),
+    ("two levels of links", "two levels",
+     "N1=9 W1=4 " * 3 + "N2=8 E2=1 " * 3 + "N1=9 W1=4 N2=8 E2=1 " * 2),
 ]
 
 
