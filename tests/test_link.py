@@ -280,6 +280,7 @@ class LinkTests(unittest.TestCase):
         s = Session()
         s.load(EXAMPLES["learning link"])
         s.set_context("door = 9\nkey = 4")
+        s.set_web_rules(0, 7, 1)   # save at the first meeting, so the web is live
         s.queue("N1", ["door", "DOOR"])
         s.queue("W1", ["key", 4])
         s.run()
@@ -365,7 +366,7 @@ class LinkTests(unittest.TestCase):
                 s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
             s.grid.links = {}                      # day two: new cells, the table may differ
             if not web:
-                s.web = {}
+                s.web, s.pending = {}, {}
             s.set_context(numbers)
             s.outputs = {}
             s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
@@ -385,6 +386,62 @@ class LinkTests(unittest.TestCase):
         s.forget()
         s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
         self.assertEqual(s.history[-1]["way"], 0)
+
+    def test_the_web_is_saved_at_set_points(self):
+        from vm.server import act
+        def pairs(s, n):
+            for _ in range(n):
+                s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_context("door = 9\nkey = 4")
+        s.set_web_rules(0, 7, 3)                 # saved to the web at strength 3
+        pairs(s, 2)
+        self.assertEqual(s.web, {})              # still only a live tally
+        self.assertEqual((s.pending, s.unsaved()), ({("door", "key"): [2, 2]}, 1))
+        self.assertEqual(s.state()["unsaved"], 1)
+        listed = s.web_list()[0]
+        self.assertEqual((listed["saved"], listed["live"]), (False, 2))
+        pairs(s, 1)                              # strength 3: saved on its own, nobody pressing anything
+        self.assertEqual(s.web, {("door", "key"): [3, 3]})
+        self.assertEqual(s.unsaved(), 0)
+        # a fast run with no pauses captures it as well
+        f = Session()
+        f.load(EXAMPLES["learning link"])
+        f.set_context("door = 9\nkey = 4")
+        f.queue("N1", ["door"] * 6); f.queue("W1", ["key"] * 6)
+        f.run()
+        self.assertEqual(f.web[("door", "key")][0], 6)
+        # by hand only: 0 never saves on its own, the button does
+        h = Session()
+        h.load(EXAMPLES["learning link"])
+        h.set_context("door = 9\nkey = 4")
+        h.set_web_rules(0, 7, 0)
+        pairs(h, 5)
+        self.assertEqual(h.web, {})
+        act(h, "/commit", {})
+        self.assertEqual(h.web, {("door", "key"): [5, 5]})
+        # a table change and a file save are set points too
+        c = Session()
+        c.load(EXAMPLES["learning link"])
+        c.set_context("door = 9\nkey = 4")
+        c.set_web_rules(0, 7, 0)
+        pairs(c, 2)
+        c.set_context("door = 9")
+        self.assertEqual(c.web, {("door", "key"): [2, 2]})
+        d = Session()
+        d.load(EXAMPLES["learning link"])
+        d.set_context("door = 9\nkey = 4")
+        d.set_web_rules(0, 7, 0)
+        pairs(d, 2)
+        saved = json.loads(json.dumps(d.save()))
+        self.assertEqual(saved["context"]["web"], [["door", "key", 2, 2]])
+        self.assertEqual(saved["context"]["commit"], 0)
+        # forgetting clears the tally and the web; a faded-out link goes from both
+        d.forget()
+        self.assertEqual((d.web, d.pending), ({}, {}))
+        with self.assertRaises(ValueError):
+            d.set_web_rules(0, 7, 8)
 
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act

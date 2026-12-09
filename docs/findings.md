@@ -430,3 +430,21 @@ because the cell still just steers on strength and lean. A better test is two
 contexts that need different routing for the same names, with the matcher
 choosing between them (next step in docs/hexn-ideas.md).
 
+### The web is saved at set points, not live (Alan's idea, same day)
+
+The cells keep a **live tally** per pair of names (what is being found now). The
+**web** only changes at set points, and seeds are read from the web, not the tally:
+
+- the button **Save to web now** (everything in the tally goes in);
+- **automatically** when a pair's tally reaches a chosen strength (default 3),
+  and again on each further use, so a run too fast to watch (a card) still
+  captures it. 0 means only the button;
+- when the **table is changed**, and when the setup is **saved to a file**.
+
+Fading acts on the tally; a link that fades to nothing is forgotten from the web
+at once, while a smaller strength only reaches the web at the next save point.
+The web table shows "saved" and "live" side by side; unsaved pairs are dashed on
+the map. Forget links clears both. Setting the save strength to 1 gives the
+earlier live behaviour. Not done: nothing here is on the board; if the card runs
+it, the tally would live in the cell RAM and the save point would be a command.
+

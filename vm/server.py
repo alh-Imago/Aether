@@ -48,7 +48,9 @@ def act(session, path, body):
     elif path == "/context":
         session.set_context(body["table"])
         if "fade" in body:
-            session.set_web_rules(body["fade"], body["seed"])
+            session.set_web_rules(body["fade"], body["seed"], body.get("commit"))
+    elif path == "/commit":
+        session.commit()
     elif path == "/clear":
         session.clear_rules()
     elif path == "/resize":

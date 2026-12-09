@@ -117,8 +117,9 @@
         and show on the outputs. The cells still work on numbers. Changing the table keeps the web below:
         links to a name that is no longer in the table are greyed and wake up if it comes back.</div>
       <textarea id="ctable" rows="4" spellcheck="false" placeholder="door = 12&#10;key = 40"></textarea>
-      <button id="setctx">Set context</button>
+      <button id="setctx">Set context</button> <button id="savectx">Save to web now</button> <span id="unsaved" class="hint"></span>
       <label>web fades after <input id="wfade" type="number" min="0" max="15" value="0" style="width:3.5em"> joins (0 = never)</label>
+      <label>saved to web at strength <input id="wcommit" type="number" min="0" max="7" value="3" style="width:3.5em"> (0 = only by the button)</label>
       <label>seed at most <input id="wseed" type="number" min="0" max="7" value="7" style="width:3.5em"> strength</label>
       <svg id="webmap" width="100%" viewBox="0 0 700 260" hidden></svg>
       <div id="web"></div></div>
@@ -439,15 +440,17 @@ function drawWeb() {
     $("ctable").value = Object.entries(S.names).map(([v, n]) => `${n} = ${num(+v)}`).join("\n");
   if (document.activeElement !== $("wfade")) $("wfade").value = S.web_fade;
   if (document.activeElement !== $("wseed")) $("wseed").value = S.seed_cap;
+  if (document.activeElement !== $("wcommit")) $("wcommit").value = S.web_commit;
+  $("unsaved").textContent = S.unsaved ? `${S.unsaved} live link${S.unsaved > 1 ? "s" : ""} not saved to the web yet` : "";
   drawWebMap();
   const box = $("web"); box.textContent = "";
   if (!S.web.length) return;
   const t = el("table"); box.appendChild(t);
   const head = t.insertRow();
-  ["first", "then", "met", "lean"].forEach(h => head.appendChild(el("th", "", h)));
+  ["first", "then", "saved", "live", "lean"].forEach(h => head.appendChild(el("th", "", h)));
   S.web.forEach(w => {
     const row = t.insertRow(); if (w.dormant) row.className = "dormant";
-    [showLabel(w.a), showLabel(w.b), `${w.strength}`, signedScore(w.lean)]
+    [showLabel(w.a), showLabel(w.b), w.saved ? `${w.strength}` : "-", w.live === null ? "" : `${w.live}`, signedScore(w.lean)]
       .forEach(x => row.appendChild(el("td", "", x)));
   });
 }
@@ -465,10 +468,10 @@ function drawWebMap() {
     for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; svg.appendChild(e); return e; };
   mk("defs", {}).innerHTML = '<marker id="ar" markerWidth="8" markerHeight="8" refX="14" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#888"/></marker>';
   S.web.forEach(w => { const [x1, y1] = at[w.a], [x2, y2] = at[w.b];
-    const colour = w.dormant ? "#666" : w.lean > 0 ? "#4c9" : w.lean < 0 ? "#e96" : "#8ab";
+    const colour = w.dormant || !w.saved ? "#666" : w.lean > 0 ? "#4c9" : w.lean < 0 ? "#e96" : "#8ab";
     if (w.a === w.b) mk("circle", {cx: x1, cy: y1 - 18, r: 12, fill: "none", stroke: colour, "stroke-width": 1 + w.strength / 2});
     else mk("line", {x1, y1, x2, y2, stroke: colour, "stroke-width": 1 + w.strength / 2,
-      "marker-end": "url(#ar)", "stroke-dasharray": w.dormant ? "4 3" : ""}); });
+      "marker-end": "url(#ar)", "stroke-dasharray": w.dormant || !w.saved ? "4 3" : ""}); });
   nodes.forEach(l => { const [x, y] = at[l];
     mk("circle", {cx: x, cy: y, r: 6, fill: "#222", stroke: "#8ab"});
     mk("text", {x, y: y - 10, "text-anchor": "middle", fill: "#ccc", "font-size": 12}, showLabel(l)); });
@@ -521,7 +524,8 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
-$("setctx").onclick = () => call("/context", {table: $("ctable").value, fade: +$("wfade").value, seed: +$("wseed").value});
+$("setctx").onclick = () => call("/context", {table: $("ctable").value, fade: +$("wfade").value, seed: +$("wseed").value, commit: +$("wcommit").value});
+$("savectx").onclick = () => call("/commit", {});
 $("steer").onchange = steerChanged;
 steerChanged();
 $("forget").onclick = () => { stop(); call("/forget", {}); };

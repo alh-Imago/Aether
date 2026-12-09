@@ -39,6 +39,8 @@ class Session:
         # '#12'), so it survives a change of table and wakes up if the names return.
         self.__dict__.setdefault("names", {})   # number -> name
         self.__dict__.setdefault("web", {})     # (first, second) -> [strength, lean]
+        self.__dict__.setdefault("pending", {})      # the live tally: what the cells are finding now
+        self.__dict__.setdefault("web_commit", 3)    # a pair is saved to the web once it reaches this strength (0 = only by hand)
         self.__dict__.setdefault("web_missed", {})   # (first, second) -> joins since it was last used
         self.__dict__.setdefault("web_fade", 0)      # 0 = the web never fades
         self.__dict__.setdefault("seed_cap", STRENGTH_MAX)  # most strength a seeded link may start with
@@ -48,7 +50,9 @@ class Session:
         return self.names.get(value, f"#{value}")
 
     def set_context(self, text):
-        """Replace the table from lines of 'name = number'. The web is kept."""
+        """Replace the table from lines of 'name = number'. The web is kept, and
+        whatever the cells have found so far is saved to it first."""
+        self.commit()
         names, used = {}, set()
         for line in text.replace(",", "\n").splitlines():
             line = line.strip()
@@ -74,43 +78,67 @@ class Session:
         entry = self.web.get((self.label(first), self.label(value)))
         return None if entry is None else (min(entry[0], self.seed_cap), entry[1])
 
-    def set_web_rules(self, fade, seed):
+    def set_web_rules(self, fade, seed, commit=None):
         fade, seed = int(fade), int(seed)
+        if commit is not None and not 0 <= int(commit) <= STRENGTH_MAX:
+            raise ValueError(f"save-to-web strength must be 0 (by hand only) to {STRENGTH_MAX}")
         if not 0 <= fade <= FADE_MAX:
             raise ValueError(f"web fading must be 0 (off) to {FADE_MAX}")
         if not 0 <= seed <= STRENGTH_MAX:
             raise ValueError(f"seed strength must be 0 to {STRENGTH_MAX}")
         self.web_fade, self.seed_cap = fade, seed
+        if commit is not None:
+            self.web_commit = int(commit)
+
+    def _publish(self, key):
+        self.web[key] = list(self.pending[key])
+
+    def commit(self):
+        """A set point: save everything the cells have found so far to the web."""
+        changed = 0
+        for key in self.pending:
+            if self.web.get(key) != self.pending[key]:
+                changed += 1
+            self._publish(key)
+        return changed
+
+    def unsaved(self):
+        return sum(1 for k, v in self.pending.items() if self.web.get(k) != v)
 
     def _dormant(self, key):
         return any(not x.startswith("#") and x not in self.names.values() for x in key)
 
     def _fade_web(self, used):
-        """Links not used for F other joins lose 1 strength; at 0 they go.
-        A link waiting for its name to return is not used, so it does not fade."""
-        for k in list(self.web):
+        """Links not used for F other joins lose 1 strength, and at 0 they are forgotten.
+        A link waiting for its name to return is not used, so it does not fade.
+        The loss shows in the web at the next save point; forgetting is at once."""
+        for k in set(self.web) | set(self.pending):
             if k == used or self._dormant(k):
                 self.web_missed[k] = 0
                 continue
             missed = self.web_missed.get(k, 0) + 1
             if missed >= self.web_fade:
                 missed = 0
-                self.web[k][0] -= 1
-                if self.web[k][0] <= 0:
-                    del self.web[k]
+                now = self.pending.get(k) or list(self.web[k])
+                now[0] -= 1
+                if now[0] <= 0:
+                    self.pending.pop(k, None)
+                    self.web.pop(k, None)
                     self.web_missed.pop(k, None)
                     continue
+                self.pending[k] = now
             self.web_missed[k] = missed
 
     def web_list(self):
-        def part(label):
-            return label if not label.startswith("#") else label
         listed = []
-        for (a, b), (strength, lean) in sorted(self.web.items()):
-            named = [x for x in (a, b) if not x.startswith("#")]
-            dormant = self._dormant((a, b))
+        for (a, b) in sorted(set(self.web) | set(self.pending)):
+            saved = self.web.get((a, b))
+            live = self.pending.get((a, b))
+            strength, lean = saved or live
             listed.append({"a": a, "b": b, "strength": strength, "lean": lean,
-                           "dormant": dormant})
+                           "saved": saved is not None,
+                           "live": None if live is None else live[0],
+                           "dormant": self._dormant((a, b))})
         return listed
 
     def resize(self, width, height, mode, depth=None, expire=None):
@@ -145,6 +173,7 @@ class Session:
         self.history = []
         self.web = {}
         self.web_missed = {}
+        self.pending = {}
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -314,12 +343,14 @@ class Session:
                 "strength": e.link[1][0], "lean": e.link[1][1]})
             if pair:   # the web: which meanings met at a learning cell
                 key = (self.label(e.first), self.label(e.value))
-                strength, lean = self.web.get(key, (0, 0))
+                strength, lean = self.pending.get(key) or self.web.get(key) or (0, 0)
                 lean += 0 if e.result is None else (e.result > 0 and e.result < 128) - (e.result > 127)
-                self.web[key] = [min(STRENGTH_MAX, strength + 1),
-                                 max(LEAN_MIN, min(LEAN_MAX, lean))]
+                self.pending[key] = [min(STRENGTH_MAX, strength + 1),
+                                     max(LEAN_MIN, min(LEAN_MAX, lean))]
                 if self.web_fade:
                     self._fade_web(key)
+                if self.web_commit and key in self.pending and self.pending[key][0] >= self.web_commit:
+                    self._publish(key)   # a save point reached: no need to be watching
         for (port, _), strength in e.faded:
             self.history.append({"x": x, "y": y, "entry": port,
                                  "faded": strength})
@@ -375,6 +406,8 @@ class Session:
             "names": self.names,
             "web": self.web_list(),
             "web_fade": self.web_fade,
+            "web_commit": self.web_commit,
+            "unsaved": self.unsaved(),
             "seed_cap": self.seed_cap,
         }
 
@@ -397,12 +430,13 @@ class Session:
 
     # ---- files ------------------------------------------------------------------
     def save(self):
+        self.commit()   # saving to a file is a save point
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
                 "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
-                            "fade": self.web_fade, "seed": self.seed_cap}}
+                            "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -425,7 +459,7 @@ class Session:
                 fresh.grid.links[key] = (strength, lean, missed)
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
-        fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX))
+        fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3))
         for a, b, s, l in context.get("web", []):
             if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
                 raise ValueError("a link in the saved context is out of range")
