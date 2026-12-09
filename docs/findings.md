@@ -934,3 +934,21 @@ quarter, 360 test streams (60 per book) from the last quarter; clear-best margin
   only 72% right, so short streams still give no reliable clear best.
 - Together with the host-side test above: vectors help on topic-like tasks, not on author identification. Still a
   static GloVe stand-in; a real LLM's token embeddings are the thing to try next.
+
+### Vectors from an LLM's own input embeddings (9 Dec 2026)
+Qwen2.5-0.5B input-embedding table, word vector = mean of the pieces of " word" (`examples/dump_embeddings.py`; 12,865
+words, 896 numbers, file kept on branch `vectors`). Same six-book calibrated CLI test as above, 360 test streams:
+
+| table | 200 words: top right | clear best called / right | 60 words: top right | clear best called / right |
+|---|---|---|---|---|
+| GloVe 100d | 247 (69%) | 193 / 160 (83%) | 176 (49%) | 82 / 59 (72%) |
+| Qwen input embeddings | 225 (63%) | 199 / 142 (71%) | 190 (53%) | 28 / 23 (82%) |
+| neighbour clusters | 224 (62%) | 116 / 86 (74%) | 178 (49%) | 19 / 12 |
+
+- Host-side test (600 streams, 200 words): Qwen 66%, neighbours 63%, random groupings 63-68%. So at 200 words the
+  LLM input embeddings are no better than a random grouping and no clear gain over neighbour clusters.
+- At 60 words they are the best of the three on top score (53%), but only 28 clear-best calls.
+- Likely reason: a model's input embedding table is not trained to put similar words close together in the way
+  GloVe is; meaning is built in later layers. Next to try: vectors from a deeper layer (average hidden states of each word in
+  context), or a purpose-made sentence/word embedding model, before drawing a conclusion about "LLM embeddings".
+- One model, one run, one seed: treat as a first look.
