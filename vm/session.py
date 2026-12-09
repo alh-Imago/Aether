@@ -14,11 +14,11 @@ HISTORY_KEPT = 100
 
 
 class Session:
-    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0):
-        self.new(width, height, mode, depth, expire)
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait"):
+        self.new(width, height, mode, depth, expire, when_full)
 
     # ---- setup ------------------------------------------------------------
-    def new(self, width, height, mode, depth=None, expire=None):
+    def new(self, width, height, mode, depth=None, expire=None, when_full=None):
         width, height = int(width), int(height)
         if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
             raise ValueError(f"sides must be 1 to {MAX_SIDE}")
@@ -32,7 +32,11 @@ class Session:
         expire = _number(expire)
         if not 0 <= expire <= MAX_EXPIRE:
             raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
-        self.grid = Grid(width, height, mode, depth, expire)
+        if when_full is None:
+            when_full = self.grid.when_full
+        if when_full not in ("wait", "drop"):
+            raise ValueError("when a queue is full: wait or drop")
+        self.grid = Grid(width, height, mode, depth, expire, when_full)
         self.grid.prior = self._prior
         self.history = []  # what the linked rules did; survives reset
         # The context: one name per number, and the web of links the cells have
@@ -224,10 +228,10 @@ class Session:
                            "dormant": self._dormant((a, b))})
         return listed
 
-    def resize(self, width, height, mode, depth=None, expire=None):
+    def resize(self, width, height, mode, depth=None, expire=None, when_full=None):
         """New size or mode, keeping the rules that still make sense."""
         old, learned = self.grid.rules, self.grid.links
-        self.new(width, height, mode, depth, expire)
+        self.new(width, height, mode, depth, expire, when_full)
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
@@ -391,7 +395,7 @@ class Session:
 
     # ---- running --------------------------------------------------------------
     def busy(self):
-        return bool(self.grid.pending or self.queues)
+        return bool((self.grid.pending and not self.grid.deadlocked) or self.queues)
 
     def step(self):
         if not self.busy():
@@ -469,6 +473,7 @@ class Session:
                         for side, q in queues.items()],
             "depth": g.depth, "lost": g.lost,
             "expire": g.expire, "expired": g.expired,
+            "when_full": g.when_full, "stalled": g.deadlocked, "waited": g.waited,
             "feeds": self.feeds(),
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
                        for c, p, h, v in g.pending],
@@ -515,7 +520,8 @@ class Session:
         self.commit()   # saving to a file is a save point
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
-                "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
+                "depth": g.depth, "expire": g.expire, "when_full": g.when_full,
+                "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
                             "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit, "pair_steer": self.pair_steer,
@@ -523,7 +529,7 @@ class Session:
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
-                        data.get("depth", 16), data.get("expire", 0))
+                        data.get("depth", 16), data.get("expire", 0), data.get("when_full", "wait"))
         for r in data["rules"]:
             if r.get("wait"):
                 raise ValueError("saved before pair rules: set the two-input "

@@ -573,3 +573,42 @@ What it says:
 Not done: a front-end switch for slots, per-slot fading, two-way slots, and the
 synthesis and timing measurement (todo: size study).
 
+## 2026-12-09, a full queue makes the sender wait (simulator, todo item 2)
+
+Alan's suggestion: stop the drop, so a packet that meets a full queue is held
+and tried again, tied to the clock. Done as a Grid setting `when_full`: "wait"
+(now the default) or "drop" (the old behaviour; on the front end, "when full").
+
+How it works: a packet for a full queue (and no partner waiting) stays suspended
+and is tried again every tick, in its original order. A cell whose own output is
+stuck takes nothing new, as in the hardware (`free = out_valid == 0`), so one
+stall causes the next and spreads backwards; the simulator settles which packets
+are held by repeating until no more are added. Edge values wait behind it. If
+nothing can be taken at all, the grid is "stalled" (front end: STALLED; Grid.run
+raises). Nothing is counted as lost; `waited` counts packet-ticks spent held.
+
+How much changed:
+- All 16 board jobs give identical outputs and losses in both modes (they never
+  overfill a queue), so nothing existing moved.
+- Overload (12 values on one side, queue depth 8, no partner yet): drop loses 4
+  and returns 8 results; wait holds the extra 4, shows STALLED, and after the
+  partners arrive returns all 12 in order, nothing lost (`python3 -m examples.full_queue`).
+- The hardware cell and the simulator agree on 140 random cells in iverilog,
+  including every refusal (tests/test_pair_rtl.py now treats "simulator holds
+  the packet" as "hardware refuses").
+- Old setups and examples with no setting load as "wait", the board's behaviour.
+
+Still open: (a) the cascade (a stuck cell blocking its own inputs) follows the
+hardware's handshake but has not been checked by a board-level RTL run; the board
+jobs send one value and wait for idle, so none can overfill a queue. A real
+overload job needs the host to send several values before waiting. (b) The board
+queues 8 per group of sides, shared; the simulator queues per side, default 16.
+Above 8 waiting values they differ. (c) Rings and sides that wait on each other
+can still deadlock; the simulator now reports it instead of dropping silently.
+
+Parked idea for the Kintex side (Alan, 2026-12-09): hold the table (and web and
+stored contexts) in block RAM on the card, so it is quick to update and load;
+after a reset the card reads its details from there, the host only streams data,
+and all updates happen on the card. This would answer "host or card" for the
+context by moving it to the card. See docs/todo.md.
+

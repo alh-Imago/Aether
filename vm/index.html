@@ -104,6 +104,7 @@
   <select id="mode"><option value="path">history from path</option>
     <option value="none">no history</option><option value="state">cell's last port</option></select>
   <label title="how many values a waiting cell can queue">queue <input type="number" id="depth" min="1" max="64"></label>
+  <label title="what a value does when the queue it needs is full: wait (the board does) or be dropped and counted. Press Apply">when full <select id="full"><option value="wait">wait</option><option value="drop">drop</option></select></label>
   <label title="drop a waiting value after this many other arrivals at its cell; 0 = never. Press Apply">expire <input type="number" id="expire" min="0" max="255"></label>
   <button id="resize">Apply</button>
   <select id="example"><option value="">load example...</option></select>
@@ -346,9 +347,11 @@ function draw() {
   }
   $("mode").value = S.mode;
   if (document.activeElement !== $("depth")) $("depth").value = S.depth;
+  if (document.activeElement !== $("full")) $("full").value = S.when_full;
   if (document.activeElement !== $("expire")) $("expire").value = S.expire;
-  $("tick").textContent = `tick ${S.tick}` + (S.busy ? " (busy)" : "") +
+  $("tick").textContent = `tick ${S.tick}` + (S.stalled ? " (STALLED: values wait for space that never comes)" : S.busy ? " (busy)" : "") +
     (S.lost ? `, ${S.lost} lost to a full queue` : "") +
+    (S.waited ? `, ${S.waited} packet-ticks waited for space` : "") +
     (S.expired ? `, ${S.expired} expired` : "");
   const held = {}; S.held.forEach(([x,y,v]) => held[x+","+y] = v);
   for (let y = 0; y < S.height; y++) for (let x = 0; x < S.width; x++) {
@@ -576,7 +579,7 @@ $("run").onclick = () => { stop(); call("/run", {}); };
 $("reset").onclick = () => { stop(); call("/reset", {}); };
 $("clear").onclick = () => { stop(); if (confirm("Remove every rule?")) call("/clear", {}); };
 $("resize").onclick = () => { stop(); call("/resize",
-  {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value, expire:$("expire").value}); };
+  {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value, expire:$("expire").value, full:$("full").value}); };
 $("example").onchange = e => {
   stop(); if (e.target.value) call("/example", {name:e.target.value}); e.target.value = "";
 };

@@ -1,7 +1,8 @@
 """The pair cell must behave like the Python simulator, packet for packet.
 
-Random rule sets, random traffic into one cell. Where the simulator drops a
-packet because a queue is full, the hardware must refuse it (the sender waits).
+Random rule sets, random traffic into one cell. Where the simulator holds a
+packet because a queue is full (it waits, the default), the hardware must
+refuse it (the sender waits).
 Needs iverilog; reported as skipped without it.
 """
 import random
@@ -58,10 +59,10 @@ def random_cell(rng, grid, shape):
 
 def expect(grid, port, value, history):
     grid.pending = [((1, 1), PORTS[port], CODES[history], value)]
-    lost = grid.lost
+    grid.senders = []
     grid.step()
-    sent, grid.pending = grid.pending, []
-    if grid.lost != lost:
+    sent, grid.pending, grid.senders = grid.pending, [], []
+    if grid.deadlocked:   # the simulator held the packet: the sender must wait
         return "WAIT"
     mask = 0
     for cell, *_ in sent:

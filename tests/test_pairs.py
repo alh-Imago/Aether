@@ -5,8 +5,8 @@ from vm.examples import EXAMPLES
 from vm.session import Session
 
 
-def join(op="add", depth=16):
-    g = Grid(1, 1, depth=depth)
+def join(op="add", depth=16, when_full="wait"):
+    g = Grid(1, 1, depth=depth, when_full=when_full)
     for port in ("NW", "WN"):
         g.set_rule((0, 0), port, op=op, out=("E",))
     return g
@@ -49,14 +49,83 @@ class WaitTests(unittest.TestCase):
         g = join("sub")
         self.assertEqual(feed(g, ("N", 10), ("W", 1), ("W", 2), ("N", 9)), [9, 249])
 
-    def test_full_queue_drops_the_newest(self):
-        g = join(depth=2)
+    def test_full_queue_drops_the_newest_when_set_to_drop(self):
+        g = join(depth=2, when_full="drop")
         self.assertEqual(feed(g, ("N", 1), ("N", 2), ("N", 3)), [])
         self.assertEqual((queued(g), g.lost), (("N", [1, 2]), 1))
         self.assertEqual(feed(g, ("W", 10), ("W", 10), ("W", 10)), [11, 12])
         self.assertEqual(queued(g), ("W", [10]))
         g.reset()
         self.assertEqual((g.waiting, g.lost), ({}, 0))
+
+    def test_full_queue_makes_the_sender_wait(self):
+        g = join(depth=2)
+        for v in (1, 2, 3):
+            g.inject((0, 0), "N", v)
+        g.step(); g.step()
+        self.assertEqual(queued(g), ("N", [1, 2]))
+        self.assertEqual(len(g.pending), 1)         # the third is suspended, not lost
+        self.assertEqual((g.lost, g.deadlocked), (0, True))
+        g.inject((0, 0), "W", 10)                  # a partner frees a place
+        g.run()
+        self.assertEqual([v for *_, v in g.outputs], [11])
+        self.assertEqual((queued(g), g.lost), (("N", [2, 3]), 0))
+        self.assertGreater(g.waited, 0)
+
+    def test_a_stall_with_no_way_out_is_reported(self):
+        g = join(depth=1)
+        g.inject((0, 0), "N", 1)
+        g.inject((0, 0), "N", 2)
+        with self.assertRaises(RuntimeError) as why:
+            g.run()
+        self.assertIn("stalled", str(why.exception))
+
+    def test_a_stuck_cell_takes_nothing_new(self):
+        g = Grid(2, 1, depth=1)
+        g.set_rule((0, 0), "W", out=("E",))
+        for port in ("NW", "WN"):
+            g.set_rule((1, 0), port, op="add", out=("E",))
+        g.inject((0, 0), "W", 1); g.step()
+        g.inject((0, 0), "W", 2); g.step()          # cell B queues 1; A sends 2
+        g.inject((0, 0), "W", 3); g.step()          # B is full, so 2 waits and A is stuck
+        a_events = [e for e in g.events if e.cell == (0, 0)]
+        self.assertEqual(len(a_events), 2)          # A did not take the third value
+        self.assertEqual(len(g.pending), 2)         # both are held, none lost
+        self.assertEqual(g.lost, 0)
+
+    def test_the_session_shows_a_stall_and_recovers(self):
+        s = Session()
+        s.load(EXAMPLES["pipeline queue"])
+        s.resize(4, 4, "path", depth=2)
+        s.queue("N1", [10, 20, 30])
+        s.run()
+        st = s.state()
+        self.assertEqual((st["stalled"], st["lost"], st["waited"] > 0), (True, 0, True))
+        self.assertEqual(s.state()["waiting"], [[1, 1, "N", [10, 20]]])
+        s.queue("W1", [1])                          # a partner frees a place
+        s.run()
+        st = s.state()
+        self.assertEqual(st["lost"], 0)
+        self.assertEqual(s.state()["waiting"], [[1, 1, "N", [20, 30]]])
+        self.assertFalse(st["stalled"])             # the third value took the freed place
+        s.queue("W1", [2, 3])
+        s.run()
+        self.assertEqual([o[1] for o in s.state()["outputs"]["E1"]], [9, 18, 27])   # nothing lost, in order
+
+    def test_the_setting_is_saved_and_old_files_wait(self):
+        s = Session()
+        self.assertEqual(s.state()["when_full"], "wait")
+        s.resize(4, 4, "path", when_full="drop")
+        data = s.save()
+        self.assertEqual(data["when_full"], "drop")
+        t = Session()
+        t.load(data)
+        self.assertEqual(t.grid.when_full, "drop")
+        del data["when_full"]                       # a setup from before the setting existed
+        t.load(data)
+        self.assertEqual(t.grid.when_full, "wait")  # the board's behaviour
+        with self.assertRaises(ValueError):
+            s.resize(4, 4, "path", when_full="maybe")
 
     def test_pipeline_example_and_depth_is_saved(self):
         s = Session()

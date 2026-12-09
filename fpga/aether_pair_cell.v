@@ -10,7 +10,7 @@
 // other, so at any moment only one side of a group can be waiting: two queues
 // are enough, 8 values each. An arrival from another side of the group takes
 // the oldest value; otherwise it joins the queue. A full queue is not accepted:
-// the sender waits (the simulator drops instead). Sides of one group that wait
+// the sender waits (the simulator waits too; set "drop" there to see the old behaviour). Sides of one group that wait
 // on each other for ever, or rings of cells, can deadlock.
 //
 // Rule word, 22 bits:

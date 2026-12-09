@@ -136,7 +136,7 @@ class Event:
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0):
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait"):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if depth < 1:
@@ -146,6 +146,11 @@ class Grid:
         if expire < 0:
             raise ValueError("expire must be 0 (never) or more")
         self.expire = expire  # arrivals a waiting value survives
+        if when_full not in ("wait", "drop"):
+            raise ValueError("when_full must be 'wait' or 'drop'")
+        # "wait": a value for a full queue stays suspended and is tried again each tick, and a cell
+        # with an output stuck takes nothing new (as on the board). "drop": it is lost and counted.
+        self.when_full = when_full
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
         self.pair_hook = None   # optional: (cell, key, first, value, result) -> ((before), (after)) for the pair of values that just met
@@ -176,6 +181,9 @@ class Grid:
         self.born = {}  # queued value's order number -> its cell's count then
         self.expired = 0  # waiting values dropped as too old
         self.pending = []  # (cell, port, packet_history, value)
+        self.senders = []  # the cell that sent each pending packet (None from outside), same order
+        self.waited = 0    # packet-ticks spent suspended because a queue was full
+        self.deadlocked = False  # nothing could be taken: every packet is waiting for space that never comes
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
 
@@ -227,14 +235,57 @@ class Grid:
         if port not in PORTS:
             raise ValueError("bad port")
         self.pending.append((cell, port, START, value & 0xFF))
+        self.senders.append(None)
 
     def step(self):
         arrivals, self.pending = self.pending, []
+        senders, self.senders = self.senders, []
+        senders += [None] * (len(arrivals) - len(senders))   # packets put in by hand
         # Stable sort: cell first, then port order, so replay is exact.
-        arrivals.sort(key=lambda a: (a[0][1], a[0][0], PORTS.index(a[1])))
-        for cell, port, packet_history, value in arrivals:
+        order = sorted(range(len(arrivals)), key=lambda i: (
+            arrivals[i][0][1], arrivals[i][0][0], PORTS.index(arrivals[i][1])))
+        held = self._suspended(arrivals, senders) if self.when_full == "wait" else set()
+        handled = 0
+        kept, kept_by = [], []
+        for i in order:
+            cell, port, packet_history, value = arrivals[i]
+            if i not in held and self.when_full == "wait" and self._full(cell, port):
+                held.add(i)    # filled up during this tick: wait for the next
+            if i in held:
+                kept.append(arrivals[i])
+                kept_by.append(senders[i])
+                self.waited += 1
+                continue
             self._handle(cell, port, packet_history, value)
+            handled += 1
+        self.pending = kept + self.pending      # suspended ones go first, so order is kept
+        self.senders = kept_by + self.senders
+        self.deadlocked = bool(arrivals) and handled == 0 and len(kept) == len(arrivals)
         self.tick += 1
+
+    def _full(self, cell, port):
+        """Would a value arriving on this side find a full queue and no partner?"""
+        table = self.rules.get(cell, {})
+        partners = {p for key, _ in table if len(key) == 2 and port in key
+                    for p in key if p != port}
+        if not partners:
+            return False
+        queues = self.waiting.get(cell, {})
+        if any(side in queues for side in partners):
+            return False
+        return len(queues.get(port, ())) >= self.depth
+
+    def _suspended(self, arrivals, senders):
+        """Which packets cannot be taken this tick: those for a full queue, and
+        those for a cell whose own output is stuck (it takes nothing until it
+        can send). Settled by repeating, because one stall causes the next."""
+        held = {i for i, (cell, port, _, _) in enumerate(arrivals) if self._full(cell, port)}
+        while True:
+            stuck = {senders[i] for i in held if senders[i] is not None}
+            more = {i for i, a in enumerate(arrivals) if a[0] in stuck and i not in held}
+            if not more:
+                return held
+            held |= more
 
     def run(self, max_ticks=100):
         """Run until nothing is in flight."""
@@ -242,6 +293,8 @@ class Grid:
             if not self.pending:
                 return self.outputs
             self.step()
+            if self.deadlocked:
+                raise RuntimeError("stalled: every waiting value needs space that only another waiting value could free")
         if self.pending:
             raise RuntimeError(f"still active after {max_ticks} ticks (loop?)")
         return self.outputs
@@ -399,6 +452,7 @@ class Grid:
         x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]
         if 0 <= x < self.width and 0 <= y < self.height:
             self.pending.append(((x, y), OPPOSITE[out], history, value))
+            self.senders.append(cell)
         else:
             self.outputs.append((self.tick, cell, out, value))
 
