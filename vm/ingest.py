@@ -53,9 +53,102 @@ def words(text):
     return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
 
 
-def context_from(tokens, name, size=200, window=1, min_count=2, names=None):
+def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterations=12, seed=0):
+    """Map a whole vocabulary onto at most 255 concepts (the table is 8 bits).
+
+    The `own` commonest words are concepts of their own. The next words, down to the `vocab` commonest, are
+    grouped into `clusters` concepts by what stands just before and just after them (the `context` commonest
+    words as landmarks; k-means on the square roots of the counts, cosine). Every other word, and any word
+    with no landmark beside it, goes to one catch-all concept "~other". A cluster is named "~" and its
+    commonest word. Returns (names {concept: number}, aliases {word: concept}, other concept).
+    Words that are concepts themselves are not in aliases."""
+    from math import sqrt
+    from random import Random
+    if own < 0 or clusters < 0 or own + clusters + 1 > 255:
+        raise ValueError("own words, clusters and the catch-all concept must fit 255 numbers")
+    count = Counter(tokens)
+    common = [t for t, _ in count.most_common(vocab)]
+    own_words, rest = common[:own], common[own:]
+    concepts = set(own_words)
+    aliases = {}
+    if rest and clusters:
+        landmark = {w: i for i, w in enumerate(common[:context])}
+        width = 2 * context
+        vec = {w: Counter() for w in rest}
+        for p, q in zip(tokens, tokens[1:]):
+            if p in vec and q in landmark:
+                vec[p][context + landmark[q]] += 1        # q follows p
+            if q in vec and p in landmark:
+                vec[q][landmark[p]] += 1                  # p precedes q
+        points = {}
+        for w, c in vec.items():
+            if c:
+                root = {k: sqrt(v) for k, v in c.items()}
+                norm = sqrt(sum(v * v for v in root.values()))
+                points[w] = [(k, v / norm) for k, v in root.items()]
+        words = [w for w in rest if w in points]
+        k = min(clusters, len(words))
+        rng = Random(seed)
+        centre = []
+        for w in rng.sample(words, k):
+            c = [0.0] * width
+            for key, v in points[w]:
+                c[key] = v
+            centre.append(c)
+        label = {}
+        for _ in range(iterations):
+            label = {w: max(range(k), key=lambda j: sum(v * centre[j][key] for key, v in points[w]))
+                     for w in words}
+            sums = [[0.0] * width for _ in range(k)]
+            size = [0] * k
+            for w, j in label.items():
+                size[j] += 1
+                for key, v in points[w]:
+                    sums[j][key] += v
+            for j in range(k):
+                norm = sqrt(sum(v * v for v in sums[j]))
+                if size[j] and norm:
+                    centre[j] = [v / norm for v in sums[j]]
+        head = {}
+        for w in words:                                    # `words` is in order of commonness
+            head.setdefault(label[w], w)
+        for w in words:
+            aliases[w] = "~" + head[label[w]]
+        concepts |= set(aliases.values())
+    other = "~other"                  # always: a token never seen in the text still has somewhere to go
+    concepts.add(other)
+    names = {c: i + 1 for i, c in enumerate(sorted(concepts))}
+    return names, aliases, other
+
+
+def concept_of(token, names, aliases, other):
+    """The concept a token stands for: itself if it is one, its alias, else the catch-all (None if none)."""
+    if token in names:
+        return token
+    return aliases.get(token, other)
+
+
+def context_from(tokens, name, size=200, window=1, min_count=2, names=None, concepts=None, aliases=None, other=None):
     """An aether-context dict (vm/jobs.py) made from tokens: the commonest `size` words and their web.
-    With `names` ({word: number}) that table is used as it is, so contexts can share one table."""
+    With `names` ({word: number}) that table is used as it is, so contexts can share one table.
+    With `concepts` (a dict of concepts_from's options) the whole vocabulary is mapped onto concepts: the
+    table holds concepts, and the file carries the word-to-concept aliases and the catch-all (version 2).
+    With `names` and `aliases` (and `other`) from an existing context file, that mapping is used as it is, so
+    several contexts can share one table and one mapping."""
+    if concepts is not None or aliases or other:
+        if concepts is not None:
+            names, aliases, other = concepts_from(tokens, **concepts)
+        aliases = aliases or {}
+        mapped = [c for c in (concept_of(t, names, aliases, other) for t in tokens) if c]
+        web = web_from(mapped, names, window, min_count)
+        data = {"format": "aether-context", "version": 2, "name": name,
+                "names": [[n, v] for n, v in sorted(names.items(), key=lambda kv: kv[1])],
+                "web": [[a, b, s, l] for (a, b), (s, l) in sorted(web.items())]}
+        if aliases:
+            data["aliases"] = dict(sorted(aliases.items()))
+        if other:
+            data["other"] = other
+        return data
     names = names_from(tokens, size) if names is None else names
     web = web_from(tokens, names, window, min_count)
     return {"format": "aether-context", "version": 1, "name": name,

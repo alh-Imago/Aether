@@ -112,3 +112,26 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConceptCliTests(unittest.TestCase):
+    def test_ingest_with_concepts_then_related_and_a_job(self):
+        with tempfile.TemporaryDirectory() as d:
+            text = os.path.join(d, "t.txt")
+            with open(text, "w") as f:
+                f.write(("the cat sat on the mat and the dog sat on the rug . " * 30 +
+                         "a bird sang on the wire . ") * 3)
+            reply = os.path.join(d, "r.json")
+            job = os.path.join(d, "j.json")
+            with open(job, "w") as f:
+                json.dump({"format": "aether-job", "version": 1, "id": "j", "context": "tiny", "related": ["cat"],
+                           "streams": [{"id": "a", "tokens": ["the", "cat", "sat", "on", "zebra"]}]}, f)
+            s, out = run('example "learning link"', f"ingest {text} --name tiny --concepts --own 4 --clusters 3 --vocab 12 --store",
+                         f"related cat zebra --context tiny --top 2", f"job {job} --out {reply}")
+            self.assertIn("cat = ", out)
+            self.assertIn("after:", out)
+            self.assertIn("1 stream(s)", out)
+            data = json.load(open(reply))
+            self.assertEqual(data["streams"][0]["unknown"], [])             # the catch-all took "zebra"
+            self.assertIn("cat", data["related"])
+            self.assertEqual(s.contexts["tiny"]["other"], "~other")

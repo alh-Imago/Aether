@@ -21,3 +21,12 @@ checks every name, number, strength and lean before anything is stored.
 
 A stream in a job may also carry `"truth"`: the stored context it really belongs to. Running a job ignores it
 (the reply echoes it). `calibrate` uses it: see `docs/cli.md`.
+
+## Version 2 of the context file, number tokens, related
+
+`aether-context` version 2 may carry `"aliases"` (token to concept, any case, every concept must be in the table) and
+`"other"` (the catch-all concept). A version 1 file with either is refused; a file with neither is written as version 1.
+A token in a job is looked up as text (so tokenizer ids work): a name in the table, else an alias, else `other`,
+else it is unknown. The reply's stream entry then has `to_other` (how many went to the catch-all).
+A job may carry `"related": [tokens]` and `"top": n`; the reply then has `"related"`: for each token its `concept`
+and the `after` and `before` lists of `[concept, strength, lean]`. See docs/llm-side.md.

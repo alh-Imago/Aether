@@ -93,7 +93,10 @@ def parser():
     add("ingest", ("text", S), ("--name", {"required": True}), ("--out", {"default": None}),
         ("--store", {"action": "store_true"}), ("--table", {"default": None}),
         ("--size", {"type": int, "default": 200}),
-        ("--window", {"type": int, "default": 1}), ("--min-count", {"type": int, "default": 2}))
+        ("--window", {"type": int, "default": 1}), ("--min-count", {"type": int, "default": 2}),
+        ("--concepts", {"action": "store_true"}), ("--own", {"type": int, "default": 100}),
+        ("--clusters", {"type": int, "default": 98}), ("--vocab", {"type": int, "default": 4000}))
+    add("related", ("tokens", {"nargs": "+"}), ("--context", {"default": None}), ("--top", {"type": int, "default": 8}))
     add("job", ("file", S), ("--out", {"default": None}))
     add("holdout", ("text", S), ("--truth", {"required": True}), ("--out", {"required": True}),
         ("--streams", {"type": int, "default": 100}), ("--length", {"type": int, "default": 60}),
@@ -255,15 +258,31 @@ def run_command(session, words, out=print, env=None):
         note = do("/importcontext", {"context": _read_json(a.file), "name": a.name, "replace": a.replace})
     elif c == "ingest":
         with open(a.text, encoding="utf-8", errors="replace") as f:
-            shared = None
+            shared, aliases, other = None, None, None
             if a.table:
-                shared = {n: int(v) for n, v in _read_json(a.table)["names"]}
-            data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count, shared)
+                table = _read_json(a.table)
+                shared = {n: int(v) for n, v in table["names"]}
+                aliases, other = table.get("aliases"), table.get("other")
+            concepts = {"own": a.own, "clusters": a.clusters, "vocab": a.vocab} if a.concepts else None
+            if concepts and shared:
+                raise ValueError("--concepts builds its own table; it cannot be combined with --table")
+            data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count, shared, concepts,
+                                       aliases, other)
         if a.out:
             _write_json(a.out, data)
             out(f"saved {a.out}: {len(data['names'])} names, {len(data['web'])} links")
         if a.store or not a.out:
             note = do("/importcontext", {"context": data, "replace": True})
+    elif c == "related":
+        name = a.context or session.active
+        if not name:
+            raise ValueError("no context in use: give --context NAME")
+        for token, r in do("/related", {"context": name, "tokens": a.tokens, "top": a.top}).items():
+            if r["concept"] is None:
+                out(f"{token}: no meaning in '{name}'")
+                continue
+            fmt = lambda rows: "  ".join(f"{c} {s}/{l:+d}" for c, s, l in rows) or "(none)"
+            out(f"{token} = {r['concept']}\n  after:  {fmt(r['after'])}\n  before: {fmt(r['before'])}")
     elif c == "job":
         reply = do("/job", {"job": _read_json(a.file)})
         if a.out:

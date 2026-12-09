@@ -52,6 +52,8 @@ class Session:
         # What calibrate learned: {"offsets": {context: score taken off}, "margin": lead needed (None: never
         # call a clear best), "target": share right at that lead, "streams": how many it learned from}
         self.__dict__.setdefault("calibration", None)
+        self.__dict__.setdefault("aliases", {})      # token -> concept, for contexts that map a whole vocabulary
+        self.__dict__.setdefault("other", None)      # the concept a token with no meaning of its own goes to
         self.__dict__.setdefault("pair_steer", False)  # steer by the pair's own link, not the route's
         self.__dict__.setdefault("pending", {})      # the live tally: what the cells are finding now
         self.__dict__.setdefault("web_commit", 3)    # a pair is saved to the web once it reaches this strength (0 = only by hand)
@@ -109,8 +111,13 @@ class Session:
     # ---- stored contexts and the matcher --------------------------------
     def _snap(self):
         self.commit()
-        return {"names": [[n, v] for v, n in sorted(self.names.items())],
+        snap = {"names": [[n, v] for v, n in sorted(self.names.items())],
                 "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())]}
+        if self.aliases:
+            snap["aliases"] = dict(self.aliases)
+        if self.other:
+            snap["other"] = self.other
+        return snap
 
     def store_context(self, name):
         """Keep the current table and web in the library under a name."""
@@ -140,6 +147,7 @@ class Session:
         self.pending, self.web_missed = {}, {}
         self.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))
         self.web = {(a, b): [s, l] for a, b, s, l in snap["web"]}
+        self.aliases, self.other = dict(snap.get("aliases", {})), snap.get("other")
         self.active = name
 
     def clear_map(self):
@@ -604,7 +612,9 @@ class Session:
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
                             "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit, "pair_steer": self.pair_steer,
-                            "library": self.contexts, "active": self.active, "calibration": self.calibration}}
+                            "library": self.contexts, "active": self.active, "calibration": self.calibration,
+                            **({"aliases": self.aliases} if self.aliases else {}),
+                            **({"other": self.other} if self.other else {})}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -641,7 +651,10 @@ class Session:
                 if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
                     raise ValueError(f"a link in the stored context '{lname}' is out of range")
             fresh.contexts[lname] = {"names": [list(x) for x in snap["names"]],
-                                     "web": [list(x) for x in snap["web"]]}
+                                     "web": [list(x) for x in snap["web"]],
+                                     **({"aliases": dict(snap["aliases"])} if snap.get("aliases") else {}),
+                                     **({"other": snap["other"]} if snap.get("other") else {})}
+        fresh.aliases, fresh.other = dict(context.get("aliases", {})), context.get("other")
         cal = context.get("calibration")
         if cal is not None:
             if not (isinstance(cal.get("offsets"), dict) and all(isinstance(v, (int, float)) for v in cal["offsets"].values())

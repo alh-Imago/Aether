@@ -102,3 +102,5 @@ Later
 - [x] jobs and calibrate on the real card agree with the simulator (2026-12-09), at about 27 ms a pair.
 - [x] Faster batches on the card: bursts, one Q per burst, rules once per job (2026-12-09, 16 times faster). Open: pipeline across streams (several streams before reading), a faster link (SPI/PCIe).
 - [ ] The "bad reply to reset" at a reload between streams: cause not confirmed (the 30 ms pause cured it); find out whether the board needs a gap after a run before a reload, and put it in the board's documented timing.
+- [x] LLM side, first slice (2026-12-09): concept table for a whole vocabulary, aliases and catch-all in the context file, number tokens, `related` in a job and in the CLI (docs/llm-side.md).
+- [ ] LLM side next: build the aliases from the LLM's own token embeddings (cluster to at most 255) instead of neighbour counts; a tokenizer-aware ingest (subword pieces, ids); clusters named by their members for the LLM to read; more questions per job (which concept is next, two tokens compared); a streaming reply; a way to rebuild the table as the corpus grows without losing the web.

@@ -10,10 +10,17 @@ aether-context   one table of meanings and its web. This is the "initial table" 
      "names": [["door", 1], ["key", 2]],              # name and the number the cells work with (0..255)
      "web":   [["door", "key", 5, 3]]}                # earlier, later, strength 1..7, lean -8..+7
 
+aether-context version 2 adds, for a context that maps a whole vocabulary onto its concepts:
+     "aliases": {"cottage": "~house", ...},           # token (any case) -> a concept in the table
+     "other": "~other"                                # where a token with neither a name nor an alias goes
+  Tokens may be words or whole numbers (a tokenizer's ids), looked up as text: a name, else an alias, else
+  "other", else unknown. Many tokens to one concept is how a 100,000-token vocabulary fits the table's 255.
+
 aether-job       a batch of token streams to be put through the cells against one context.
     {"format": "aether-job", "version": 1, "id": "batch-17",
      "context": "fiction",                            # a name in the library, or a whole context file
      "learn": false,                                  # false: the web is left exactly as it was
+     "related": ["door"], "top": 8,                   # optional: what comes just after/before these, in the context
      "edges": ["N1", "W1"],                           # optional: the earlier and the later lane; see below
      "streams": [{"id": "a", "tokens": ["door", "key", "lock"]}]}
 A stream may also carry "truth": the stored context it really belongs to. Running a job ignores it (the reply
@@ -43,6 +50,7 @@ from sim.grid import LEAN_MAX, LEAN_MIN, STRENGTH_MAX
 
 CONTEXT, JOB, REPLY = "aether-context", "aether-job", "aether-reply"
 VERSION = 1
+READS = {CONTEXT: (1, 2), JOB: (1,), REPLY: (1,)}   # a context with aliases is version 2
 MAX_STREAMS, MAX_TOKENS = 500, 5000
 
 
@@ -51,8 +59,9 @@ def _header(data, kind):
         raise ValueError(f"this is not an {kind} file")
     if data.get("format") != kind:
         raise ValueError(f"this is not an {kind} file (it says '{data.get('format')}')")
-    if data.get("version") != VERSION:
-        raise ValueError(f"{kind} version {data.get('version')} is not one this program reads (it reads {VERSION})")
+    if data.get("version") not in READS[kind]:
+        raise ValueError(f"{kind} version {data.get('version')} is not one this program reads "
+                         f"(it reads {', '.join(map(str, READS[kind]))})")
 
 
 def _text(value, what):
@@ -71,8 +80,13 @@ def export_context(session, name=None):
         snap = session.contexts[name]
     else:
         raise ValueError(f"no stored context called '{name}'")
-    return {"format": CONTEXT, "version": VERSION, "name": name or "",
-            "names": [list(x) for x in snap["names"]], "web": [list(x) for x in snap["web"]]}
+    out = {"format": CONTEXT, "version": 2 if snap.get("aliases") or snap.get("other") else 1, "name": name or "",
+           "names": [list(x) for x in snap["names"]], "web": [list(x) for x in snap["web"]]}
+    if snap.get("aliases"):
+        out["aliases"] = dict(snap["aliases"])
+    if snap.get("other"):
+        out["other"] = snap["other"]
+    return out
 
 
 def check_context(data):
@@ -103,7 +117,20 @@ def check_context(data):
             raise ValueError(f"the link {a} -> {b} is in the file twice")
         seen.add((a, b))
         links.append([a, b, strength, lean])
-    return {"names": [[n, v] for v, n in sorted(check.names.items())], "web": sorted(links)}
+    snap = {"names": [[n, v] for v, n in sorted(check.names.items())], "web": sorted(links)}
+    aliases, other = data.get("aliases"), data.get("other")
+    if (aliases or other) and data["version"] < 2:
+        raise ValueError("aliases and a catch-all concept need an aether-context of version 2")
+    if aliases:
+        if not isinstance(aliases, dict) or not all(isinstance(k, str) and k.strip() and v in known
+                                                    for k, v in aliases.items()):
+            raise ValueError("aliases is {token: concept}, and every concept must be in the table")
+        snap["aliases"] = {k.strip().lower(): v for k, v in aliases.items()}
+    if other:
+        if other not in known:
+            raise ValueError("the catch-all concept must be a name in the table")
+        snap["other"] = other
+    return snap
 
 
 def import_context(session, data, name=None, replace=False):
@@ -119,6 +146,11 @@ def import_context(session, data, name=None, replace=False):
 
 
 # ---- jobs -------------------------------------------------------------------------------------
+def _is_token(t):
+    """A token is a word or a whole number (a tokenizer's ids are numbers); it is read as text either way."""
+    return (isinstance(t, str) and t.strip() != "") or (isinstance(t, int) and not isinstance(t, bool))
+
+
 def check_job(data):
     _header(data, JOB)
     _text(data.get("id", "job"), "the job's id")
@@ -141,11 +173,16 @@ def check_job(data):
             raise ValueError(f"stream '{sid}': truth must be the name of a stored context")
         if not 1 <= len(s["tokens"]) <= MAX_TOKENS:
             raise ValueError(f"stream '{sid}' needs 1 to {MAX_TOKENS} tokens")
-        if not all(isinstance(t, str) and t.strip() for t in s["tokens"]):
-            raise ValueError(f"stream '{sid}' has a token that is not a word")
+        if not all(_is_token(t) for t in s["tokens"]):
+            raise ValueError(f"stream '{sid}' has a token that is not a word or a whole number")
     context = data.get("context")
     if not isinstance(context, (str, dict)) or context == "":
         raise ValueError("a job needs a context: a stored name, or a whole context file")
+    related = data.get("related", [])
+    if not isinstance(related, list) or not all(_is_token(r) for r in related):
+        raise ValueError("related is a list of tokens to ask about")
+    if not (isinstance(data.get("top", 8), int) and 1 <= data.get("top", 8) <= 50):
+        raise ValueError("top is how many related concepts to give each way: 1 to 50")
 
 
 def _lanes(session):
@@ -225,7 +262,9 @@ def run_job(session, job, raw=False, card=None):
     for e in edges:
         work.edge_cell(e)                      # a bad edge name is an error here, not mid-batch
     learn = job.get("learn", False)
-    by_name = {n.lower() for n in work.names.values()}
+    by_name = {n.lower(): n for n in work.names.values()}
+    aliases, other = snap.get("aliases", {}), snap.get("other")
+    work.aliases, work.other = dict(aliases), other
     if card is not None:
         card.stale = True                      # the rules go in once, at the first stream
     start = (copy.deepcopy(work.grid.links), copy.deepcopy(work.grid.pair_table),
@@ -237,12 +276,16 @@ def run_job(session, job, raw=False, card=None):
         work.reset()
         work.clear_map()
         work.clear_errors()
-        known, unknown = [], []
+        known, unknown, to_other = [], [], 0
         for i, token in enumerate(s["tokens"]):
-            if token.strip().lower() in by_name:
-                known.append(token.strip())
-            else:
+            key = str(token).strip().lower()
+            concept = by_name.get(key) or aliases.get(key)
+            if concept is None and other:
+                concept, to_other = other, to_other + 1
+            if concept is None:
                 unknown.append([i, token])
+            else:
+                known.append(concept)
         before = set(work.web)
         if card is None:
             work.queue(edges[0], known[:-1])
@@ -258,7 +301,8 @@ def run_job(session, job, raw=False, card=None):
         ranked = work.match()
         pairs = [[a, b, *(work.pending.get((a, b)) or work.web.get((a, b)) or (0, 0)), (a, b) in before]
                  for a, b in sorted(work.live_map)]
-        entry = {"id": str(s["id"]), **({"truth": s["truth"]} if "truth" in s else {}), "tokens": len(s["tokens"]), "unknown": unknown, "pairs": pairs,
+        entry = {"id": str(s["id"]), **({"truth": s["truth"]} if "truth" in s else {}), "tokens": len(s["tokens"]), "unknown": unknown, **({"to_other": to_other} if other else {}),
+                 "pairs": pairs,
                  "scores": [[m["name"], m["score"]] for m in ranked],
                  "best": next((m["name"] for m in ranked if m["best"]), None),
                  "ticks": ticks, "finished": not work.busy() if card is None else not work.queues,
@@ -270,12 +314,41 @@ def run_job(session, job, raw=False, card=None):
         streams.append(entry)
     reply = {"format": REPLY, "version": VERSION, "id": str(job.get("id", "job")), "context": name,
              "learn": learn, "streams": streams}
+    if job.get("related"):
+        reply["related"] = _related(work.web, by_name, aliases, other, job["related"], job.get("top", 8))
     if learn:
         reply["learned"] = export_context(work, name)
-        session.contexts[name] = {"names": reply["learned"]["names"], "web": reply["learned"]["web"]}
+        session.contexts[name] = {k: v for k, v in reply["learned"].items() if k in ("names", "web", "aliases", "other")}
         if session.active == name:
             session.web = {(a, b): [s, l] for a, b, s, l in reply["learned"]["web"]}
     return reply
+
+
+def related(session, name, tokens, top=8):
+    """What the web of a stored context has just after and just before each token (see the job's "related")."""
+    if name not in session.contexts:
+        raise ValueError(f"no stored context called '{name}'")
+    snap = session._snap() if name == session.active else session.contexts[name]
+    web = {(a, b): (s, l) for a, b, s, l in snap["web"]}
+    by_name = {n.lower(): n for n, _ in snap["names"]}
+    return _related(web, by_name, snap.get("aliases", {}), snap.get("other"), tokens, top)
+
+
+def _related(web, by_name, aliases, other, tokens, top):
+    """For each token asked about: its concept, and the concepts the web has coming just after and just before
+    it, strongest first, as [concept, strength, lean]."""
+    out = {}
+    for token in tokens:
+        key = str(token).strip().lower()
+        concept = by_name.get(key) or aliases.get(key) or other
+        if concept is None:
+            out[str(token)] = {"concept": None, "after": [], "before": []}
+            continue
+        order = lambda row: (-row[1], -row[2], row[0])
+        after = sorted(([b, s, l] for (a, b), (s, l) in web.items() if a == concept), key=order)[:top]
+        before = sorted(([a, s, l] for (a, b), (s, l) in web.items() if b == concept), key=order)[:top]
+        out[str(token)] = {"concept": concept, "after": after, "before": before}
+    return out
 
 
 # ---- calibration --------------------------------------------------------------------------------

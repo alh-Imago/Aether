@@ -70,3 +70,9 @@ the card, with the card's answers compared to the simulator's and the times prin
 
     python3 -m examples.card_job_test
     python3 -m examples.card_job_test --card [PORT] [--streams 15] [--length 30] [--slow]
+
+## Concepts and related
+
+`ingest TEXT --name N --concepts [--own 100 --clusters 98 --vocab 4000] --out table.json` maps a whole vocabulary onto at
+most 255 concepts (docs/llm-side.md); `--table table.json` makes other contexts share that table and mapping.
+`related TOKEN... [--context NAME] [--top 8]` shows what the web has just after and before each token.

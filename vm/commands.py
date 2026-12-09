@@ -117,6 +117,8 @@ def _act(session, path, body):
         return jobs.calibrate(session, body["jobs"], float(body.get("target", 0.9)))
     elif path == "/uncalibrate":
         session.calibration = None
+    elif path == "/related":
+        return jobs.related(session, body["context"], body["tokens"], int(body.get("top", 8)))
     elif path == "/job":
         return jobs.run_job(session, body["job"])
     elif path == "/load":

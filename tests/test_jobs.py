@@ -48,7 +48,7 @@ class ContextFileTests(unittest.TestCase):
     def test_a_bad_file_is_refused_with_a_reason(self):
         s = Session()
         bad = [(context(format="aether-job"), "not an aether-context"),
-               (context(version=2), "version 2"),
+               (context(version=3), "version 3"),
                (context(names=[["door", 9], ["key", 9]]), "already means"),
                (context(names=[["door", 300]]), "does not fit a byte"),
                (context(web=[["key", "lock", 3, 0]]), "not in the table"),
@@ -131,7 +131,7 @@ class JobTests(unittest.TestCase):
                (job(["door"], learn="yes"), "true or false"),
                (job(), "list of streams"),
                (job([]), "1 to 5000 tokens"),
-               (job([1, 2]), "not a word"),
+               (job([1.5]), "not a word"),
                (job(["door"], edges=["N1", "N1"]), "two different"),
                (job(["door"], edges=["N1", "Q9"]), "no edge"),
                ({**job(["door"]), "streams": [{"id": "a", "tokens": ["door"]}, {"id": "a", "tokens": ["key"]}]},
@@ -241,3 +241,84 @@ class FrozenMeansFrozenTests(unittest.TestCase):
         for x, y in zip(by_a["streams"], by_b["streams"]):
             self.assertEqual(x["scores"], y["scores"])
         self.assertEqual(s.contexts["a"]["web"], [["door", "key", 5, 3]])
+
+
+class ConceptTests(unittest.TestCase):
+    def mapped(self):
+        """a context whose table holds concepts; houses and keys have aliases, and other catches the rest"""
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        data = {"format": "aether-context", "version": 2, "name": "m",
+                "names": [["~house", 9], ["~key", 4], ["~other", 3]],
+                "web": [["~house", "~key", 5, 3], ["~key", "~house", 2, -1]],
+                "aliases": {"Door": "~house", "cottage": "~house", "1234": "~key", "latch": "~key"},
+                "other": "~other"}
+        jobs.import_context(s, data)
+        return s, data
+
+    def test_many_tokens_map_to_one_concept(self):
+        s, _ = self.mapped()
+        reply = jobs.run_job(s, job(["door", "latch", "cottage", "latch"], [1234, "cottage"], context="m"))
+        first, second = reply["streams"]
+        self.assertEqual([p[:2] for p in first["pairs"]], [["~house", "~key"], ["~key", "~house"]])
+        self.assertEqual([p[:2] for p in second["pairs"]], [["~key", "~house"]])     # 1234 is read as text
+        self.assertEqual(first["unknown"], [])
+
+    def test_the_catch_all_takes_what_nothing_else_claims(self):
+        s, data = self.mapped()
+        reply = jobs.run_job(s, job(["door", "zebra", "latch"], context="m"))
+        st = reply["streams"][0]
+        self.assertEqual((st["unknown"], st["to_other"]), ([], 1))
+        self.assertEqual([p[:2] for p in st["pairs"]], [["~house", "~other"], ["~other", "~key"]])
+        del data["other"]
+        s2 = Session()
+        s2.load(EXAMPLES["learning link"])
+        jobs.import_context(s2, data)
+        st = jobs.run_job(s2, job(["door", "zebra", "latch"], context="m"))["streams"][0]
+        self.assertEqual(st["unknown"], [[1, "zebra"]])
+        self.assertNotIn("to_other", st)
+
+    def test_related_gives_what_follows_and_precedes(self):
+        s, _ = self.mapped()
+        reply = jobs.run_job(s, job(["door", "latch"], context="m", related=["cottage", "zebra", "latch"], top=3))
+        r = reply["related"]
+        self.assertEqual(r["cottage"], {"concept": "~house", "after": [["~key", 5, 3]], "before": [["~key", 2, -1]]})
+        self.assertEqual(r["latch"]["after"], [["~house", 2, -1]])
+        self.assertEqual(r["zebra"]["concept"], "~other")                            # the catch-all
+        with self.assertRaises(ValueError):
+            jobs.run_job(s, job(["door"], context="m", top=0))
+
+    def test_the_mapping_is_kept_by_the_file_the_library_and_a_save(self):
+        s, data = self.mapped()
+        out = jobs.export_context(s, "m")
+        self.assertEqual((out["version"], out["other"]), (2, "~other"))
+        self.assertEqual(out["aliases"]["door"], "~house")                            # keys are kept lower case
+        again = Session()
+        again.load(s.save())
+        self.assertEqual(again.contexts["m"], s.contexts["m"])
+        again.switch_context("m")
+        self.assertEqual((again.aliases, again.other), (s.contexts["m"]["aliases"], "~other"))
+        self.assertEqual(jobs.export_context(again)["aliases"], out["aliases"])
+        reply = jobs.run_job(again, job(["cottage", "latch"], context="m"))
+        self.assertEqual(reply["streams"][0]["unknown"], [])
+
+    def test_bad_mappings_are_refused(self):
+        s, data = self.mapped()
+        for change, reason in [({"aliases": {"x": "~nothing"}}, "must be in the table"),
+                               ({"aliases": ["x"]}, "aliases is"),
+                               ({"other": "~nothing"}, "catch-all"),
+                               ({"version": 1}, "version 2")]:
+            with self.assertRaises(ValueError, msg=reason) as e:
+                jobs.check_context({**data, **change})
+            self.assertIn(reason, str(e.exception))
+
+    def test_a_context_made_from_text_maps_the_whole_vocabulary(self):
+        from vm.ingest import context_from, words
+        text = words("the cat sat on the mat and the dog sat on the rug " * 30 + "a bird sang on the wire " * 10)
+        data = context_from(text, "t", concepts={"own": 3, "clusters": 3, "vocab": 20, "context": 6})
+        self.assertEqual(data["version"], 2)
+        snap = jobs.check_context(data)
+        concepts = {n for n, _ in snap["names"]}
+        self.assertLessEqual(len(concepts), 3 + 3 + 1)
+        self.assertTrue(set(data["aliases"].values()) <= concepts)
+        self.assertTrue(all(c in concepts for c in (data.get("other"),) if c))
