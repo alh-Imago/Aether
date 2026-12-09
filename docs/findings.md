@@ -645,3 +645,37 @@ mixed with orphan values that never get a partner (30%). Cell A's partners come
 - Arrivals-at-the-cell is also the natural unit: a quiet cell ages slowly in
   real time, a busy one quickly. Whether to tie it to the clock instead is item 4.
 
+
+## 2026-12-09, tuning and fade tied to the passage of data (simulator, todo item 4)
+
+Studies: `python3 -m examples.tuning` (steers-at, fade and lean range against a changing
+context, noise and background traffic) and `python3 -m examples.lazy_fade` (fading without a sweep).
+
+- **Passage of data, not the clock.** Fading already counts OTHER firings at the same cell and
+  expiry counts arrivals; neither depends on ticks. That is the right unit: the simulator tick is
+  not the board clock, and a clock-tied fade would change with how fast the host feeds data, so a
+  slow feed would forget more. Keeping it tied to data means the same traffic gives the same result
+  on the PC, the Tang and the Kintex.
+- **Fade must be tuned against the traffic around the link.** With half the joins on other routes
+  fade made little difference (72% right when steered at every setting but F=1). With 90% background
+  traffic, F=1 or 2 with a steers-at of 5 or more never steers at all (0/0): the link loses
+  strength faster than it gains it. Rule of thumb from the table: fade F should be at least the
+  background firings between two uses of the link, divided by the strength still wanted. At 97%
+  background a steers-at of 3 only works with F near 12 or none.
+- **Steers-at (needed) barely matters on a clean link** (95% steered from 1 to 6) but costs
+  coverage once fade is on: 1 to 3 is the useful range.
+- **Lean range matters more.** The lean is the memory of which way the context says. Range -2..+1
+  (2 bits) follows a context flipping every 20 joins (89/85 at 10% noise) and holds 96/91 at flips
+  every 60; the full -8..+7 (4 bits) is slow (56/91 at flips every 20) but wins when the context
+  hardly changes and noise is high. -1..0 (1 bit) is always right when it steers but steers only
+  about half the time. Suggested: 2 or 3 bits, and make the range a setting, since it is the
+  "how fast do I follow a change" knob.
+- **Fade needs no sweep.** A lazy form gives exactly the same strengths as the sweep in every
+  random run (0 differences in 2000 per F): the cell keeps one firing counter, each link keeps the
+  counter value when last used, and loss is (counter - stamp - 1) // F when the link is next used or
+  read. Costs one counter per cell and a stamp per link, removes the ~20-clock busy sweep. A 5-bit
+  counter matched in every run at F=2 (4 bits: 25 of 500 mismatches, 3 bits: 221): a link idle
+  for a whole wrap looks fresh. A wrap guard (clear the link if gap is near the maximum) is cheap.
+- Decision for the card: fade tied to firings at the cell (data), lazy stamp, 5-bit counter.
+  Open: stamp storage per slot (5 more bits next to the 15-bit slot entry), and whether the lean
+  range becomes a per-cell register.
