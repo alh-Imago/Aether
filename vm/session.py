@@ -228,10 +228,25 @@ class Session:
                            "dormant": self._dormant((a, b))})
         return listed
 
+    def set_cell_expire(self, x, y, expire):
+        """Give one cell its own expiry instead of the grid-wide one; empty puts it back."""
+        x, y = _number(x), _number(y)
+        if not (0 <= x < self.grid.width and 0 <= y < self.grid.height):
+            raise ValueError(f"no cell {x},{y}")
+        if expire in (None, ""):
+            self.grid.cell_expire.pop((x, y), None)
+            return
+        expire = _number(expire)
+        if not 0 <= expire <= MAX_EXPIRE:
+            raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
+        self.grid.cell_expire[(x, y)] = expire
+
     def resize(self, width, height, mode, depth=None, expire=None, when_full=None):
         """New size or mode, keeping the rules that still make sense."""
-        old, learned = self.grid.rules, self.grid.links
+        old, learned, own_expiry = self.grid.rules, self.grid.links, self.grid.cell_expire
         self.new(width, height, mode, depth, expire, when_full)
+        self.grid.cell_expire = {c: n for c, n in own_expiry.items()
+                                 if c[0] < self.grid.width and c[1] < self.grid.height}
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
@@ -452,7 +467,7 @@ class Session:
             problems.append("the board has no 'state' mode")
         if self.grid.width > 4 or self.grid.height > 4:
             problems.append("the board build is 4 x 4")
-        if self.grid.expire:
+        if self.grid.expire or self.grid.cell_expire:
             problems.append("the board does not expire waiting values yet")
         for cell, table in sorted(self.grid.rules.items()):
             try:
@@ -472,7 +487,8 @@ class Session:
                         for (x, y), queues in g.waiting.items()
                         for side, q in queues.items()],
             "depth": g.depth, "lost": g.lost,
-            "expire": g.expire, "expired": g.expired,
+            "expire": g.expire, "cell_expire": [[x, y, n] for (x, y), n in sorted(g.cell_expire.items())],
+            "expired": g.expired,
             "when_full": g.when_full, "stalled": g.deadlocked, "waited": g.waited,
             "feeds": self.feeds(),
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
@@ -521,6 +537,7 @@ class Session:
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
                 "depth": g.depth, "expire": g.expire, "when_full": g.when_full,
+                "cell_expire": [[x, y, n] for (x, y), n in sorted(g.cell_expire.items())],
                 "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
@@ -546,6 +563,8 @@ class Session:
             if strength and r.get("link"):
                 key = ((r["x"], r["y"]), (r["port"], r["history"]))
                 fresh.grid.links[key] = (strength, lean, missed)
+        for x, y, n in data.get("cell_expire", []):
+            fresh.set_cell_expire(x, y, n)
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
         fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3),

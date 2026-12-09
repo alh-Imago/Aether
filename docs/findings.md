@@ -612,3 +612,36 @@ after a reset the card reads its details from there, the host only streams data,
 and all updates happen on the card. This would answer "host or card" for the
 context by moving it to the card. See docs/todo.md.
 
+## 2026-12-09, expiry: one number for the grid or one per cell (simulator, todo item 3)
+
+Added `Grid.cell_expire` (a cell's own number replaces the grid-wide one; 0 =
+never), saved with the setup, kept on resize, reported by the board check (the
+board has no expiry yet). `python3 -m examples.expiry` compares the two on two
+pair cells: each sees true pairs (a value, then its partner some arrivals later)
+mixed with orphan values that never get a partner (30%). Cell A's partners come
+0 to 2 arrivals later, cell B's 6 to 10.
+
+- **Per cell wins by a lot.** Best single grid-wide number (16): 219 right out
+  of 600. Each cell with its own (A = 4, B = 16): 411 of 600. Cell A's best
+  number is hopeless for cell B and the other way round.
+- **Expiry also unclogs cells.** With no expiry the orphans fill the queue and
+  both cells stalled with 77 and 67 values held at the end (the stalled-array
+  worry); with any expiry from 1 up, nothing was left stuck.
+- **It is a sharp knob, not a smooth one.** With a constant delay of d arrivals
+  the right number is exactly d + 2 and gives 300 of 300; one either side drops
+  to about 10, and a few over to about 210. With varying delays no number is
+  right for every pair, and the best case here was 65 to 71%. One orphan
+  joined to the wrong partner leaves the real value waiting, so the next pair
+  is misaligned too, and the damage carries on until something expires.
+- **Width.** The best numbers here were 4 and 16, so a counter of 5 bits (0 to
+  31) covers it; the sweep fell away past about 20.
+- **Hardware, as an estimate only (nothing synthesised).** A waiting value
+  carries a 5-bit stamp of the cell's arrival counter, which is enough because a
+  stamp older than the limit is gone before the counter can wrap. Queues are
+  first in, first out, so only the head needs checking: pop the head while it is
+  too old. A limit register per cell (5 bits, loaded with the rules) costs about
+  the same as one shared limit, so per-cell is nearly free. Popping several
+  expired heads takes several clocks; the simulator pops them all at once.
+- Arrivals-at-the-cell is also the natural unit: a quiet cell ages slowly in
+  real time, a busy one quickly. Whether to tie it to the clock instead is item 4.
+

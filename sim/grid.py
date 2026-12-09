@@ -146,6 +146,7 @@ class Grid:
         if expire < 0:
             raise ValueError("expire must be 0 (never) or more")
         self.expire = expire  # arrivals a waiting value survives
+        self.cell_expire = {}  # (x, y) -> this cell's own number instead of the grid-wide one (0 = never)
         if when_full not in ("wait", "drop"):
             raise ValueError("when_full must be 'wait' or 'drop'")
         # "wait": a value for a full queue stays suspended and is tried again each tick, and a cell
@@ -416,11 +417,12 @@ class Grid:
     def _expire(self, cell, count):
         """Drop this cell's waiting values that have been passed over too often."""
         queues = self.waiting.get(cell)
-        if not self.expire or not queues:
+        limit = self.cell_expire.get(cell, self.expire)
+        if not limit or not queues:
             return ()
         gone = []
         for side, queue in list(queues.items()):
-            while queue and count - self.born[queue[0][0]] >= self.expire:
+            while queue and count - self.born[queue[0][0]] >= limit:
                 order, value = queue.popleft()
                 del self.born[order]
                 gone.append((side, value))

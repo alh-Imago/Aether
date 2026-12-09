@@ -589,6 +589,43 @@ class LinkTests(unittest.TestCase):
         s.forget()
         self.assertEqual(g.pair_table, {})
 
+    def test_a_cell_can_have_its_own_expiry(self):
+        def waiting_after(cell_expire, grid_wide):
+            g = Grid(2, 1, expire=grid_wide)
+            for cell, pair in (((0, 0), "NW"), ((1, 0), "NE")):
+                for order in (pair, pair[::-1]):
+                    g.set_rule(cell, order, op="sub", out="opposite")
+                g.set_rule(cell, "S", op="pass", out="opposite")
+            g.cell_expire = cell_expire
+            for cell, first in (((0, 0), "N"), ((1, 0), "N")):
+                g.inject(cell, first, 99)
+                g.step()
+                for _ in range(3):            # three other arrivals at each cell
+                    g.inject(cell, "S", 1)
+                    g.step()
+            return {c: [v for _, v in q] for c, qs in g.waiting.items() for q in qs.values()}, g.expired
+        # grid-wide 5: both keep the waiting 99; cell (0,0) with its own 2: it is dropped there only
+        self.assertEqual(waiting_after({}, 5), ({(0, 0): [99], (1, 0): [99]}, 0))
+        self.assertEqual(waiting_after({(0, 0): 2}, 5), ({(1, 0): [99]}, 1))
+        # its own 0 means never, even when the grid-wide number would drop it
+        self.assertEqual(waiting_after({(0, 0): 0}, 2), ({(0, 0): [99]}, 1))
+        s = Session()
+        s.set_cell_expire(1, 1, 4)
+        self.assertEqual(s.state()["cell_expire"], [[1, 1, 4]])
+        self.assertTrue(any("expire" in p for p in s.board_check()))
+        data = json.loads(json.dumps(s.save()))
+        t = Session(); t.load(data)
+        self.assertEqual(t.grid.cell_expire, {(1, 1): 4})
+        t.resize(2, 2, "path")                      # a cell that is still there keeps its own number
+        self.assertEqual(t.grid.cell_expire, {(1, 1): 4})
+        t.resize(1, 1, "path")
+        self.assertEqual(t.grid.cell_expire, {})
+        s.set_cell_expire(1, 1, "")
+        self.assertEqual(s.grid.cell_expire, {})
+        for bad in ((9, 9, 1), (0, 0, 256), (0, 0, -1)):
+            with self.assertRaises(ValueError):
+                s.set_cell_expire(*bad)
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()
