@@ -53,3 +53,5 @@ Later
 - [x] Web seeds new cell links (2026-12-09).
 - [x] Web fading and a seed cap, both off by default (2026-12-09).
 - [ ] Stored contexts with an overlap matcher; web pruning by strength; self-set steers-at (see docs/hexn-ideas.md). Hardware table later.
+- [x] Test and example where a carried-over web changes routing (2026-12-09).
+- [ ] Next: stored contexts + overlap matcher choosing between two contexts for the same names.

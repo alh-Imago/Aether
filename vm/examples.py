@@ -127,6 +127,12 @@ TWO_LEVELS = _setup(
     + _linked_pair(2, 2, "N", "E", "S", "sub")
     + _linked_pair(1, 2, "N", "E", "S", "add"))
 
-EXAMPLES = {"two levels": TWO_LEVELS, "learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
+# The learning cell with a table and a web already filled in: door then key were
+# met six times before, so a brand new cell turns that traffic on its first pair.
+# Clear the web (Forget links) and the same pair goes straight.
+WEB_CARRIES_OVER = dict(LEARNING_LINK, context={
+    "names": [["door", 9], ["key", 4]], "web": [["door", "key", 6, 6]], "fade": 0, "seed": 7})
+
+EXAMPLES = {"web carries over": WEB_CARRIES_OVER, "two levels": TWO_LEVELS, "learning link": LEARNING_LINK, "turn by sign": TURN_BY_SIGN, "where and when": WHERE_AND_WHEN, "pipeline queue": PIPELINE,
              "wait for both": WAIT_FOR_BOTH, "held value (can run with 0)": HELD_VALUE, "shared road": SHARED_ROAD,
             "running total": RUNNING_TOTAL}

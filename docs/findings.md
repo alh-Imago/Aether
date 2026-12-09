@@ -414,3 +414,19 @@ positive; the table then swapped the numbers so it gives a negative; with the ca
 at 2 the cell link starts at 2, and each contrary use takes the lean down by 1.
 Hex-N comparison and next steps: docs/hexn-ideas.md.
 
+### The web changes where traffic goes (step 1 of docs/hexn-ideas.md)
+
+Day one: a learning cell sees door-then-key five times. Day two: the cells are
+new (links wiped) and one pair arrives. With the web carried over the cell turns
+it clockwise at once (out of W and S); without the web the same pair goes
+straight (E and S). The web is kept by name, so this also holds when the table
+gives the same meanings different numbers (door = 30, key = 2). Loadable as the
+example "web carries over"; Forget links removes the web and the pair then goes
+straight.
+
+Honest limit: this shows the web carries *what a cell learned* to a new cell. It
+does not yet show the web doing better than a plain table of pair counts would,
+because the cell still just steers on strength and lean. A better test is two
+contexts that need different routing for the same names, with the matcher
+choosing between them (next step in docs/hexn-ideas.md).
+

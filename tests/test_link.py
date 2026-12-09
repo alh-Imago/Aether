@@ -355,6 +355,37 @@ class LinkTests(unittest.TestCase):
         s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
         self.assertEqual(list(s.grid.links.values())[0][:2], (3, 5))
 
+    def test_a_carried_over_web_changes_where_traffic_goes(self):
+        def second_day(web, numbers):
+            s = Session()
+            s.load(EXAMPLES["learning link"])
+            s.set_context("door = 9\nkey = 4")
+            s.set_web_rules(0, 7)
+            for _ in range(5):                     # day one: the cell learns door-then-key
+                s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+            s.grid.links = {}                      # day two: new cells, the table may differ
+            if not web:
+                s.web = {}
+            s.set_context(numbers)
+            s.outputs = {}
+            s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+            return sorted(s.outputs), s.history[-1]["way"]
+        self.assertEqual(second_day(True, "door = 9\nkey = 4"), (["S1", "W1"], 1))    # turned
+        self.assertEqual(second_day(False, "door = 9\nkey = 4"), (["E1", "S1"], 0))   # straight
+        # the web is kept by name: other numbers for the same meanings still turn
+        self.assertEqual(second_day(True, "door = 30\nkey = 2"), (["S1", "W1"], 1))
+        self.assertEqual(second_day(False, "door = 30\nkey = 2"), (["E1", "S1"], 0))
+
+    def test_the_web_example_loads_and_turns_at_once(self):
+        s = Session()
+        s.load(EXAMPLES["web carries over"])
+        self.assertEqual((len(s.names), len(s.web)), (2, 1))
+        s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(s.history[-1]["way"], 1)
+        s.forget()
+        s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(s.history[-1]["way"], 0)
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()
