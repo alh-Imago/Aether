@@ -99,3 +99,6 @@ Later
 - [ ] Next: calibrate and clear best as commands that work on the simulator or the card (the matcher and jobs stay on the host; on the card the pairs of a stream are known from what was sent).
 - [ ] Try `target card` + `job` and `calibrate` on the real card (only the stand-in so far); time a 180-stream calibration.
 - [ ] Learning jobs on the card need the pairs and answers per join: not possible with today's board (no pair report).
+- [x] jobs and calibrate on the real card agree with the simulator (2026-12-09), at about 27 ms a pair.
+- [ ] Faster batches on the card: send a stream's packets without waiting for each answer (frozen jobs only need the pairs to meet), keep rules loaded between streams if the links can be zeroed another way, and a faster link (SPI/PCIe).
+- [ ] The "bad reply to reset" at a reload between streams: cause not confirmed (the 30 ms pause cured it); find out whether the board needs a gap after a run before a reload, and put it in the board's documented timing.

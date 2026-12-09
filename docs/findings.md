@@ -898,3 +898,8 @@ Numbers corrected by rerunning: Jungle Book against Robinson Crusoe, 40 streams 
 ## 2026-12-09, the watchdog and a stall on the real card
 
 Pair board built with WATCH=1 (51 MHz against 27 needed), loaded on the Tang. `card connect` reports the watchdog as present. With one cell (0,0) holding an add rule on N and W, `watchdog 2` and ten values sent on N0 (no partner on W): the board took 9, answered busy on the 9th (queue of 8 plus the one in the cell), the host stopped sending ("stalled after 9 values, 1 left queued"), and the board's watchdog flagged exactly cell 0,0 (shown as E1). So the full path works on hardware: the scanner flags a blocked cell, F reads the flag, the host shows it as an error code. Shown "tick 0" is only because the card has no tick to report.
+
+## 2026-12-09, jobs and calibration on the real card
+
+examples/card_job_test (made-up language, three authors, 40-word table), pair board with WATCH=1, 4x4: calibration on 45 streams of 30 words took 35.7 s, 21 test streams 16.6 s (792 ms a stream, 29 pairs, so about 27 ms a pair: one packet and one answer round trip each, plus the rules reloaded per stream). The card and the simulator agreed on all 21 streams (scores, best, unknown tokens), and calibration gave the same lead (74.16) on both. The simulator does a stream in about 3 ms, so the serial link makes the card about 250 times slower here; a 180-stream calibration of 200-word streams would take about 12 minutes on the card.
+The first attempt failed with "bad reply to reset" at a reload between streams. After clearing waiting bytes before each reload (which waits 30 ms) it ran clean with no stray bytes counted, so leftover bytes were not the cause; the short pause is the likely reason it now works. Cause not confirmed.
