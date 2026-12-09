@@ -17,7 +17,7 @@ Next
 - [ ] Links: tune the strength needed and fade rate by trying them.
 - [x] A larger model: two levels of links (2026-12-09, PC; card job added).
 - [ ] Should a waiting value age out, as links do?
-- [ ] Run the two-level job on Alan's Tang.
+- [x] Run the two-level job on Alan's Tang (2026-12-09, all pass).
 - [x] Weighted links in the hardware cell; Tang cost measured (2026-12-08).
 - [x] Run the link jobs on Alan's Tang (2026-12-09, all pass).
 - [ ] Measure speed with fading links (expect about 20 clocks more per firing).

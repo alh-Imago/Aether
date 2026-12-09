@@ -355,3 +355,9 @@ established and have met three times at the top cell.
   board it sees N before E. Each order is a separate link.
 - Pressing Reset between sends empties the waiting queues (links are kept).
 
+## 2026-12-09, two levels of links run on Alan's Tang: ALL PASS
+
+Existing image, no rebuild. Links read back from the card: 1,1 N>W 5/+5,
+2,2 N>E 5/+5, 1,2 N>E 3/+3, matching the simulator. As noted above, 2,2 learns
+N then E here because the values are sent one at a time.
+
