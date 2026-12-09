@@ -224,3 +224,11 @@ class JobsOnTheCardTests(unittest.TestCase):
         card_report = jobs.calibrate(s, [job], card=Card(FakeBoard(s)))
         self.assertEqual(card_report, sim_report)
         self.assertEqual(s.calibration, sim_cal)
+
+
+class SmallCardTestScript(unittest.TestCase):
+    def test_the_card_test_script_passes_against_the_stand_in(self):
+        from examples import card_job_test
+        lines = []
+        self.assertTrue(card_job_test.run(lambda s: Card(FakeBoard(s)), streams=8, length=20, out=lines.append))
+        self.assertIn("SAME", lines[-1])

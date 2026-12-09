@@ -62,3 +62,9 @@ contexts; the card follows it (`vm/card.py`).
   because the board does not say which pairs met. A learning job (`"learn": true`) is refused on the card.
 - Checked against a stand-in that speaks the board's serial protocol (`tests/fake_board.py`), not against a real
   card yet. The board's own logic is covered by the RTL tests.
+
+A small self-contained check of jobs and calibration (a made-up language, no text needed), on the simulator or
+the card, with the card's answers compared to the simulator's and the times printed:
+
+    python3 -m examples.card_job_test
+    python3 -m examples.card_job_test --card [PORT] [--streams 15] [--length 30]
