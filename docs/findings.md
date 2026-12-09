@@ -1082,3 +1082,19 @@ Neighbour-cluster table: (a) 188 right, no clear best ever called; (c) 173 right
   30 overlapping streams from one story each is too little to rest anything on.
 - Reading: a score *lead* between contexts cannot also say "nobody here". The thing to try next is an absolute floor:
   clear best also needs the winning score itself to be higher than strangers' usually get, calibrated the same way.
+
+### An absolute floor for clear best (9 Dec 2026)
+Training is on known text only; strangers are used to calibrate and test. `calibrate --floor` (with strangers in the
+calibration) searches a minimum winning score together with the margin and keeps it only if it lets more streams be
+called at the target; the matcher then needs score >= floor as well as the lead.
+- First, how well does anything separate known streams from strangers (GloVe table, 300 held-out-book streams against
+  530 strangers; area under the curve, 0.5 = chance)? winning score 0.60, per pair 0.59, lead 0.64, lead per pair
+  0.64, share of the stream's pairs that some web knows 0.65, winning score minus the mean 0.55. Nothing is above 0.65.
+- The floor search chose no floor in any run (GloVe, GloVe with stranger offsets, neighbour clusters, plain): results
+  are identical to the margin alone (GloVe: clear best for 23 held-out streams, 21 right; names an author for 1 of 330
+  strangers, 12 of 200 Aguilar). A floor on the winning score adds nothing here because the lead already carries the
+  little separation there is.
+- Conclusion for 200-word streams on these contexts: "known writer or stranger" is only weakly readable from the web
+  scores (about 0.64 area). The margin with strangers in the calibration is the best marker found: it holds claims
+  on strangers to 0-6% but calls clear best on under 10% of known streams. Better separation needs more evidence per
+  stream (longer streams), richer webs (more than adjacent pairs), or a different kind of signal.

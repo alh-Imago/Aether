@@ -370,7 +370,7 @@ def holdout(tokens, truth, streams=100, length=60, start=0.0, stop=1.0, seed=7):
 NONE = "none"        # a truth meaning "no stored context": a stream from outside the library
 
 
-def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None, stranger_offsets=False):
+def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None, stranger_offsets=False, use_floor=False):
     """Learn from labelled held-out streams what a score lead is worth, and store it in the session.
 
     Every stream of every job needs a "truth" (its own, or the job's): a stored context, or "none" for a stream
@@ -385,6 +385,10 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
       margin   the smallest lead (after the offsets) at which at least `target` of the calls at or above
                that lead were right, over at least `min_called` calls. None if no lead got there: then no
                clear best is ever called, which is the honest answer when the contexts cannot be told apart.
+    With use_floor and some strangers, a third thing is learned: a floor, the lowest winning score (after the
+    offsets) at which a clear best may be called, chosen with the margin to allow the most calls at the target.
+    Scores add up over a stream's pairs, so the floor, like the offsets, holds for streams of about the length
+    they were calibrated on.
     Returns a report; session.calibration holds what the matcher uses."""
     if not 0 < target <= 1:
         raise ValueError("target is a share between 0 and 1")
@@ -419,25 +423,45 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
 
     def call(sc, truth, use):
         ranked = sorted(((v - (offsets[n] if use else 0.0), n) for n, v in sc.items()), reverse=True)
-        return ranked[0][0] - ranked[1][0], ranked[0][1] == truth, truth
+        return ranked[0][0] - ranked[1][0], ranked[0][1] == truth, truth, ranked[0][0]
 
     raw = [call(sc, t, False) for sc, t in rows]
     adjusted = sorted((call(sc, t, True) for sc, t in rows), key=lambda r: -r[0])
-    margin, right = None, 0
-    for i, (lead, ok, _) in enumerate(adjusted):
-        right += ok
-        tied = i + 1 < len(adjusted) and adjusted[i + 1][0] == lead       # a margin takes in every stream at that lead
-        if not tied and i + 1 >= min_called and right / (i + 1) >= target:
-            margin = lead
-    called = [(ok, t) for lead, ok, t in adjusted if margin is not None and lead >= margin]
+    def search(pool):
+        """The smallest lead at which at least `target` of the calls (every stream at or above it) are right."""
+        found, right = None, 0
+        for i, (lead, ok, _, _) in enumerate(pool):
+            right += ok
+            tied = i + 1 < len(pool) and pool[i + 1][0] == lead          # a margin takes in every stream at that lead
+            if not tied and i + 1 >= min_called and right / (i + 1) >= target:
+                found = lead
+        return found
+
+    margin, floor = search(adjusted), None
+    if strangers and use_floor:
+        # a floor on the winning (offset) score as well: try each of a few levels, keep the one that lets the most
+        # streams be called at the target. With nothing to gain (strangers no lower than the rest) it stays None.
+        tops = sorted(r[3] for r in adjusted)
+        best = sum(lead >= margin for lead, _, _, _ in adjusted) if margin is not None else 0
+        for q in range(5, 100, 5):
+            level = tops[min(len(tops) - 1, len(tops) * q // 100)]
+            pool = [r for r in adjusted if r[3] >= level]
+            m = search(pool)
+            n = 0 if m is None else sum(1 for lead, _, _, _ in pool if lead >= m)
+            if n > best:
+                best, margin, floor = n, m, level
+    called = [(ok, t) for lead, ok, t, top in adjusted
+              if margin is not None and lead >= margin and (floor is None or top >= floor)]
     session.calibration = {"offsets": {c: round(o, 3) for c, o in offsets.items()},
                            "margin": None if margin is None else round(margin, 2),
+                           "floor": None if floor is None else round(floor, 2),
                            "target": target, "streams": len(rows)}
     known = len(rows) - strangers
     return {"streams": len(rows), "classes": classes,
-            "accuracy_raw": sum(ok for _, ok, t in raw if t != gone) / known,
-            "accuracy_adjusted": sum(ok for _, ok, t in adjusted if t != gone) / known,
+            "accuracy_raw": sum(ok for _, ok, t, _ in raw if t != gone) / known,
+            "accuracy_adjusted": sum(ok for _, ok, t, _ in adjusted if t != gone) / known,
             "margin": session.calibration["margin"], "target": target,
             "called": len(called), "right": sum(ok for ok, _ in called),
+            "floor": session.calibration["floor"],
             "strangers": strangers, "strangers_called": sum(t == gone for _, t in called),
             "offsets": session.calibration["offsets"]}

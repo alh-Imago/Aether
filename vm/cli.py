@@ -105,7 +105,7 @@ def parser():
         ("--to", {"type": float, "default": 1.0, "dest": "stop"}), ("--seed", {"type": int, "default": 7}),
         ("--context", {"default": None}))
     add("calibrate", ("files", {"nargs": "+"}), ("--target", {"type": float, "default": 0.9}),
-        ("--stranger-offsets", {"action": "store_true"}))
+        ("--stranger-offsets", {"action": "store_true"}), ("--floor", {"action": "store_true"}))
     add("uncalibrate")
     add("show", ("sections", {"nargs": "*"}))
     add("call", ("path", S), ("body", {"nargs": "?", "default": "{}"}))
@@ -148,7 +148,8 @@ def show(session, section):
     if section in ("library", "contexts"):
         rows = s["contexts"]
         cal = s["calibration"]
-        head = ("calibrated: " + ("no clear best is ever called" if cal["margin"] is None else f"clear best needs a lead of {cal['margin']}")
+        head = ("calibrated: " + ("no clear best is ever called" if cal["margin"] is None else f"clear best needs a lead of {cal['margin']}"
+                                                                   + (f" and a winning score of {cal['floor']}" if cal.get("floor") is not None else ""))
                 + f" (from {cal['streams']} streams)\n") if cal else "not calibrated: clear best needs a lead of 2.0\n"
         return head + "\n".join(f"{'*' if m['active'] else ' '} {m['name']:<14} {m['links']:>5} links  "
                          f"{m['shared']} of {s['live_map']} live pairs known  score {m['score']}"
@@ -304,7 +305,7 @@ def run_command(session, words, out=print, env=None):
         out(f"saved {a.out}: {len(job['streams'])} streams of {a.length} words labelled '{a.truth}'")
     elif c == "calibrate":
         r = do("/calibrate", {"jobs": [_read_json(f) for f in a.files], "target": a.target,
-                              "stranger_offsets": a.stranger_offsets})
+                              "stranger_offsets": a.stranger_offsets, "floor": a.floor})
         out(f"{r['streams']} labelled streams over {len(r['classes'])} contexts: right {r['accuracy_raw']:.0%} as scored, "
             f"{r['accuracy_adjusted']:.0%} after the offsets" + (f" (of the {r['streams'] - r['strangers']} that belong to a context; "
             f"{r['strangers']} streams are strangers)" if r["strangers"] else ""))
@@ -312,7 +313,7 @@ def run_command(session, words, out=print, env=None):
             out(f"no lead reached {r['target']:.0%} right: no clear best will be called (the contexts are too alike "
                 "for these streams)")
         else:
-            out(f"clear best needs a lead of {r['margin']}: {r['called']} of {r['streams']} streams would be called, "
+            out(f"clear best needs a lead of {r['margin']}" + (f" and a winning score of at least {r['floor']}" if r.get("floor") is not None else "") + f": {r['called']} of {r['streams']} streams would be called, "
                 f"{r['right']} of them right ({r['right'] / r['called']:.0%}), target {r['target']:.0%}")
         if r["strangers"] and r["margin"] is not None:
             out(f"strangers called: {r['strangers_called']} of {r['strangers']}")

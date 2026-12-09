@@ -216,6 +216,25 @@ class CalibrationTests(unittest.TestCase):
         jobs.calibrate(s, [j], stranger_offsets=True)
         self.assertNotEqual(plain, s.calibration["offsets"])
 
+    def test_the_matcher_holds_back_below_a_floor(self):
+        s = self.library()
+        s.live_map = {("door", "key")}
+        score = {m["name"]: m["score"] for m in s.match()}["a"]
+        s.calibration = {"offsets": {}, "margin": 0.0, "floor": score + 1, "target": 0.9, "streams": 1}
+        self.assertFalse(any(m["best"] for m in s.match()))
+        s.calibration["floor"] = score - 1
+        self.assertEqual([m["name"] for m in s.match() if m["best"]], ["a"])
+
+    def test_calibrating_with_a_floor_reports_it_and_only_with_strangers(self):
+        s = self.library()
+        known = self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["key", "door"], 12)
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a", "streams": known}
+        self.assertIsNone(jobs.calibrate(s, [j], use_floor=True)["floor"])        # no strangers: nothing to learn
+        alien = self.labelled("none", ["x", "y"], 12)
+        r = jobs.calibrate(s, [{**j, "streams": known + alien}], use_floor=True)
+        self.assertIn("floor", r)
+        self.assertEqual(r["strangers_called"], 0)
+
     def test_contexts_that_cannot_be_told_apart_call_no_clear_best(self):
         s = session()
         jobs.import_context(s, context(web=[["door", "key", 5, 3]]))       # the same web as "a"

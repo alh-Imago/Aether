@@ -161,10 +161,12 @@ class Session:
         MATCH_MARGIN (about 7 to 1); otherwise nothing is called best.
         After `calibrate` (vm/jobs.py) each context's offset is taken off its score, so a web that scores
         high on everything stops winning by habit, and the lead needed comes from held-out streams
-        instead of the fixed MATCH_MARGIN."""
+        instead of the fixed MATCH_MARGIN. A calibration made with strangers may also hold a floor: the
+        winning score must reach it too."""
         cal = self.calibration or {}
         offsets = cal.get("offsets", {})
         margin = cal["margin"] if "margin" in cal else MATCH_MARGIN
+        floor = cal.get("floor")
         live, ranked = sorted(self.live_map), []
         for name, snap in self.contexts.items():
             if name == self.active:
@@ -179,6 +181,7 @@ class Session:
         ranked.sort(key=lambda m: (-m["score"], m["name"]))
         for i, m in enumerate(ranked):
             m["best"] = (i == 0 and m["shared"] > 0 and margin is not None and
+                         (floor is None or m["score"] >= floor) and
                          (len(ranked) == 1 or m["score"] - ranked[1]["score"] >= margin))
         return ranked
 

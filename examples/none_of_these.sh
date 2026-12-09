@@ -4,6 +4,7 @@
 #               Edgeworth, Melville, Carroll, Bryant, Burgess; about 40,000 words each, N=dir), so a clear best of
 #               "none" is the answer "none of these"
 #   SOFF=1      calibrate with --stranger-offsets (strangers count as a class when each context's bias is measured)
+#   FLOOR=1     calibrate with --floor (a minimum winning score as well as a minimum lead)
 # Always: calibration uses stranger streams from the first half of each of the eleven other Book 14 writers; the test
 # uses their second halves (330 streams) and, separately, Grace Aguilar's two volumes (200 streams, test only).
 set -e
@@ -43,7 +44,7 @@ $C holdout $U/6598e24c-attachment.txt --truth none --context Kipling --streams 1
 $C holdout $U/86233d93-attachment.txt --truth none --context Kipling --streams 100 --length $LEN --out aguilar2.json > /dev/null
 $C holdout story_DefoeVeal.txt --truth Defoe --context Kipling --streams 30 --length $LEN --out in_Defoe.json > /dev/null
 $C holdout story_DickensBoots.txt --truth Dickens --context Kipling --streams 30 --length $LEN --out in_Dickens.json > /dev/null
-$C calibrate cal_Kipling.json cal_Dickens.json cal_Defoe.json cal_out_*.json --target 0.9 ${SOFF:+--stranger-offsets} | tail -4 | grep -v "keep calibration"
+$C calibrate cal_Kipling.json cal_Dickens.json cal_Defoe.json cal_out_*.json --target 0.9 ${SOFF:+--stranger-offsets} ${FLOOR:+--floor} | tail -4 | grep -v "keep calibration"
 python3 - <<'PY'
 import json, glob, collections
 from vm.session import Session

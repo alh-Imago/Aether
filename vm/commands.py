@@ -22,7 +22,8 @@ def act(session, path, body, card=None):
         return jobs.run_job(session, body["job"], card=card)
     if card is not None and path == "/calibrate":
         return jobs.calibrate(session, body["jobs"], float(body.get("target", 0.9)), card=card,
-                              stranger_offsets=bool(body.get("stranger_offsets")))
+                              stranger_offsets=bool(body.get("stranger_offsets")),
+                              use_floor=bool(body.get("floor")))
     result = _act(session, path, body)
     if card is not None and path in RULES_CHANGE:
         card.stale = True
@@ -116,7 +117,8 @@ def _act(session, path, body):
         return f"stored context '{name}'"
     elif path == "/calibrate":
         return jobs.calibrate(session, body["jobs"], float(body.get("target", 0.9)),
-                              stranger_offsets=bool(body.get("stranger_offsets")))
+                              stranger_offsets=bool(body.get("stranger_offsets")),
+                              use_floor=bool(body.get("floor")))
     elif path == "/uncalibrate":
         session.calibration = None
     elif path == "/related":
