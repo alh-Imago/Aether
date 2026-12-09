@@ -2,6 +2,7 @@ import json
 import unittest
 
 from sim import Grid
+from sim.grid import turning
 from vm.examples import EXAMPLES
 from vm.session import Session
 
@@ -550,6 +551,43 @@ class LinkTests(unittest.TestCase):
         t = Session(); t.load(data)
         self.assertTrue(t.pair_steer)
         self.assertEqual(ways(False, seq)[1].pending, ways(True, seq)[1].pending)
+
+    def test_pair_slots_in_the_cell(self):
+        def cell(slots, tag, policy, seq):
+            s = Session()
+            s.load(EXAMPLES["learning link"])
+            g = s.grid
+            g.pair_slots, g.pair_tag, g.pair_policy = slots, tag, policy
+            ways = []
+            for a, b in seq:
+                s.queue("N1", [a]); s.queue("W1", [b]); s.run()
+                e = [x for x in g.events if x.link and x.note == "joins"][-1]
+                ways.append(turning(e.rule, e.result, e.link[1]))
+            return ways, g, s
+        # with plenty of slots a cell steers like the name-keyed pair link did
+        seq = [(9, 4)] * 4 + [(4, 9)] * 6 + [(9, 4)] * 2
+        ways, g, _ = cell(1024, 16, "age", seq)
+        self.assertEqual(ways, [0, 0, 1, 1, 0, 0, -1, -1, -1, -1, 1, 1])
+        self.assertEqual(g.slot_clashes, 0)
+        # one slot, whole-pair tag, "age": a newcomer weakens the resident until it fades out
+        ways, g, _ = cell(1, 16, "age", [(9, 4)] * 3 + [(4, 9)] * 3)
+        self.assertEqual((g.slot_clashes, g.slot_lost), (3, 2))
+        self.assertEqual(list(g.pair_table[(1, 1)].values())[0][1:], [1, -1])   # (4,9) holds it, strength 1, lean -1
+        self.assertEqual(ways[3:5], [0, 0])                                     # the newcomer went straight meanwhile
+        # "steal": the newcomer takes the slot at once
+        ways, g, _ = cell(1, 16, "steal", [(9, 4)] * 3 + [(4, 9)] * 3)
+        self.assertEqual((g.slot_clashes, g.slot_lost), (1, 0))
+        # no tag: pairs share a slot without noticing, so there is never a clash
+        ways, g, _ = cell(1, 0, "age", [(9, 4)] * 3 + [(4, 9)] * 3)
+        self.assertEqual(g.slot_clashes, 0)
+        # off by default, and forgetting clears the table
+        _, g, s = cell(0, 8, "age", [(9, 4)] * 3)
+        self.assertEqual(g.pair_table, {})
+        g.pair_slots = 16
+        s.queue("N1", [9]); s.queue("W1", [4]); s.run()
+        self.assertTrue(g.pair_table)
+        s.forget()
+        self.assertEqual(g.pair_table, {})
 
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act

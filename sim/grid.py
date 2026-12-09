@@ -150,6 +150,13 @@ class Grid:
         self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
         self.pair_hook = None   # optional: (cell, key, first, value, result) -> ((before), (after)) for the pair of values that just met
         self.pair_steer = False  # steer by the pair's own link instead of the route's
+        # A small per-cell table of pair links, as a LUT RAM would hold it. 0 slots = off.
+        # Each slot: a tag (to spot another pair landing on it), strength, lean.
+        self.pair_slots = 0
+        self.pair_tag = 8        # tag bits kept per slot; 16 means the whole pair (exact)
+        self.pair_policy = "age" # on a clash: "age" (the resident loses 1 strength, the newcomer waits its turn) or "steal"
+        self.slot_clashes = 0    # joins that found their slot held by a different pair
+        self.slot_lost = 0       # of those, joins that got no slot (steered straight)
         self.prior = None  # optional: (cell, key, first, value) -> (strength, lean) to start a new link from
         self.reset()
 
@@ -157,6 +164,8 @@ class Grid:
         """Clear all run-time state. Rules are kept."""
         if not keep_links:
             self.links = {}
+            self.pair_table = {}
+            self.slot_clashes = self.slot_lost = 0
         self.tick = 0
         self.last_port = {}
         self.held = {}  # (x, y) -> byte
@@ -299,7 +308,10 @@ class Grid:
                            0 if result is None else sign(result)))))
                 self.links[(cell, key)] = now + (0,)
                 change = ((strength, lean), now)
-                if self.pair_hook and note == "joins":
+                if self.pair_slots and note == "joins":
+                    change = self._slot(cell, first_port + port, first, value, result)
+                    now = change[1]
+                elif self.pair_hook and note == "joins":
                     counted = self.pair_hook(cell, key, first, value, result)
                     if counted and self.pair_steer:   # the pair's own link steers
                         change = counted
@@ -319,6 +331,34 @@ class Grid:
             Event(self.tick, cell, port, history, value, rule, result,
                   held, self.held.get(cell, 0), note, first, first_port, sent,
                   change, faded, expired))
+
+    def _slot(self, cell, route, first, value, result):
+        """The pair's own link in a small direct-mapped table: ((before), (after)).
+        Two cheap hashes of the route and the two bytes: one picks the slot, one is
+        the tag kept to notice a different pair on the same slot."""
+        r = PORTS.index(route[0]) * 4 + PORTS.index(route[1])
+        pick = (first ^ ((value << 3 | value >> 5) & 0xFF) ^ (r << 4)) & 0xFF
+        mix = (first * 31 + value * 17 + r * 5) & 0xFF
+        tag = (first, value, r) if self.pair_tag >= 16 else mix & ((1 << self.pair_tag) - 1)
+        slot = pick & (self.pair_slots - 1) if self.pair_slots <= 256 else (first, value, r)  # beyond 256: no hashing (a study ceiling)
+        table = self.pair_table.setdefault(cell, {})
+        held = table.get(slot)
+        delta = 0 if result is None else sign(result)
+        if held is not None and held[0] != tag:
+            self.slot_clashes += 1
+            if self.pair_policy == "age" and held[1] > 1:
+                held[1] -= 1               # the resident is weakened; the newcomer goes straight
+                self.slot_lost += 1
+                return (0, 0), (0, 0)
+            if self.pair_policy == "age":
+                held = None                # the resident faded out: the newcomer takes the slot
+            else:
+                held = None                # steal
+        before = (0, 0) if held is None else (held[1], held[2])
+        after = (min(STRENGTH_MAX, before[0] + 1),
+                 max(LEAN_MIN, min(LEAN_MAX, before[1] + delta)))
+        table[slot] = [tag, after[0], after[1]]
+        return before, after
 
     def _expire(self, cell, count):
         """Drop this cell's waiting values that have been passed over too often."""

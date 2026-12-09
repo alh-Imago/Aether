@@ -253,6 +253,8 @@ class Session:
     def forget(self):
         """Forget every learned link."""
         self.grid.links = {}
+        self.grid.pair_table = {}
+        self.grid.slot_clashes = self.grid.slot_lost = 0
         self.history = []
         self.web = {}
         self.web_missed = {}

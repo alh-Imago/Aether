@@ -520,3 +520,56 @@ key-then-door already goes the right way. Not on the board: the card's cell
 links stay per route, and a per-pair lookup would need names or a pair id in
 the cell.
 
+## 2026-12-09, pair links in a small per-cell table (simulator study, todo item 1)
+
+Question (Alan): can the pair's own link live in a small LUT RAM in the cell,
+using only the 8-bit values, without the cost or delay of a big table?
+
+Model (`Grid.pair_slots`, off by default; `python3 -m examples.pair_slots`): a
+direct-mapped table of K slots per cell. Two cheap hashes of the route and the
+two bytes: one picks the slot, one is the tag kept to spot a different pair on
+the same slot. Each slot holds tag + strength (3 bits) + lean (4 bits). On a
+clash, "steal" lets the newcomer take the slot; "age" weakens the resident by 1
+and the newcomer goes straight until the resident has faded to nothing. The
+route link is still kept.
+
+Results (mean of 6 random pair sets, 2000 joins, second half scored; each cell
+is "right % when it steered / steered % of all joins"):
+
+    every pair equally likely         4 pairs  8      16     32     64
+    route link (today)                69/98    60/95  60/96  59/97  57/94
+    16 slots, 8-bit tag, age          100/94   100/75 100/62 100/30 99/10
+    32 slots, 8-bit tag, age          100/94   100/87 100/85 100/57 99/31
+    16 slots, 8-bit tag, steal        100/93   100/68 100/56 100/24 99/7
+    16 slots, 4-bit tag, age          100/94   100/80 98/64  95/35  90/17
+    16 slots, no tag                  96/99    90/99  86/98  75/98  71/98
+
+    3 in 4 joins from 4 hot pairs     4        8      16     32     64
+    route link (today)                68/97    65/98  70/97  66/97  63/96
+    16 slots, 8-bit tag, age          100/94   100/82 100/91 100/68 99/66
+    32 slots, 8-bit tag, age          100/94   100/89 100/96 100/82 99/75
+
+What it says:
+- The route link steers almost every join but is right only 57 to 70% of the
+  time (the shared-lean problem). A tagged slot is right about 100% of the time
+  *when it steers*, and where it has no confident entry it goes straight.
+- What the slot count buys is **coverage** (how often it steers at all). About
+  half as many distinct pairs as slots keeps coverage near 75 to 95%; beyond
+  that it steers less, never wrongly more. Skewed traffic (a few hot pairs, the
+  likely real case) holds up much better: 16 slots covered 91% with 16 pairs.
+- An 8-bit tag gives the same accuracy as the whole pair; 4 bits lets a few
+  false matches through (90 to 98%). "age" beats "steal" on coverage with the
+  same accuracy. No tag steers nearly always but blends pairs, so accuracy
+  falls from 96% to 71% as pairs grow.
+- Cost, as an estimate only (nothing synthesised): an entry is 8 + 3 + 4 = 15
+  bits, so 16 slots is 240 bits per cell, about 4 of the Tang's RAM16 blocks
+  per cell (+64 for 16 cells on top of the 400 of 648 now); 32 slots about 8
+  per cell (+128). Reads are LUT RAM, the same kind the link RAM already uses;
+  "age" needs no sweep. The extra clocks for hashing and tag compare are not
+  measured. Tag and hash are simple enough for the host to compute, so the web
+  could seed slots by writing entries at the same addresses.
+- Found on the way: Forget links did not clear the table. Fixed, with a test.
+
+Not done: a front-end switch for slots, per-slot fading, two-way slots, and the
+synthesis and timing measurement (todo: size study).
+

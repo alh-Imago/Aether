@@ -65,3 +65,6 @@ Later
 - [ ] Seen in use (Alan's screenshot, 2026-12-09): door-then-key (result +5) and key-then-door (result -5) both turn clockwise in the same cell, because the cell link is per route (N then W) and its lean stayed positive (+7, then +6, +5). The web keeps the pairs apart (door,key +7; key,door -2) but only seeds a link; the cell does not look up the pair as it arrives. Option: let a linked cell consult the web per pair, so the pair's own lean steers. Needs a design decision on cost and on the card.
 
 - [x] Per-pair steering as a setting, off by default (2026-12-09). Open: make it the default? how a card would hold a pair id.
+- [x] Item 1, pair links in a small per-cell table: simulated, 16 or 32 slots with an 8-bit tag and "age" looks enough (2026-12-09, docs/findings.md). Next: front-end switch, synthesis and timing of the slot RAM (size study), seeding slots from the host.
+- Alan's order for the pre-build items (2026-12-09), one at a time in the simulator: 1 pair slots (done); 2 full queue (stop the drop so a full queue suspends the sender, tie it to the clock); 3 expiry in hardware, grid-wide or per cell; 4 tuning and fade rate tied to the clock or to the passage of data; 5 fair turn-taking between ports, with the warning that it changes arrival order and so the predictability of the system.
+
