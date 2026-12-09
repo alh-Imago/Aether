@@ -402,3 +402,15 @@ an earlier session) found. A pair the web has never seen starts from nothing.
 Seeding is for joins only, and the web is still not faded. A map of connections
 (names on a ring, line thickness = times met, green/orange = lean, dashed grey =
 waiting for its name) sits above the web table.
+
+### Web fading, seed cap (same day, opt-in)
+
+Two settings in the Context panel, saved with the context. *Web fades after N
+joins*: a link not used for N other joins loses 1 strength, at 0 it is removed;
+links waiting for their name do not fade. *Seed at most N strength*: a cell link
+started from the web begins with no more than N strength. Defaults (0 and 7) keep
+the earlier behaviour. Test: the old context said door-then-key is strongly
+positive; the table then swapped the numbers so it gives a negative; with the cap
+at 2 the cell link starts at 2, and each contrary use takes the lean down by 1.
+Hex-N comparison and next steps: docs/hexn-ideas.md.
+

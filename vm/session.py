@@ -39,6 +39,9 @@ class Session:
         # '#12'), so it survives a change of table and wakes up if the names return.
         self.__dict__.setdefault("names", {})   # number -> name
         self.__dict__.setdefault("web", {})     # (first, second) -> [strength, lean]
+        self.__dict__.setdefault("web_missed", {})   # (first, second) -> joins since it was last used
+        self.__dict__.setdefault("web_fade", 0)      # 0 = the web never fades
+        self.__dict__.setdefault("seed_cap", STRENGTH_MAX)  # most strength a seeded link may start with
         self.reset()
 
     def label(self, value):
@@ -68,7 +71,36 @@ class Session:
 
     def _prior(self, cell, key, first, value):
         """A cell meeting a pair the web already knows starts its link from the web."""
-        return self.web.get((self.label(first), self.label(value)))
+        entry = self.web.get((self.label(first), self.label(value)))
+        return None if entry is None else (min(entry[0], self.seed_cap), entry[1])
+
+    def set_web_rules(self, fade, seed):
+        fade, seed = int(fade), int(seed)
+        if not 0 <= fade <= FADE_MAX:
+            raise ValueError(f"web fading must be 0 (off) to {FADE_MAX}")
+        if not 0 <= seed <= STRENGTH_MAX:
+            raise ValueError(f"seed strength must be 0 to {STRENGTH_MAX}")
+        self.web_fade, self.seed_cap = fade, seed
+
+    def _dormant(self, key):
+        return any(not x.startswith("#") and x not in self.names.values() for x in key)
+
+    def _fade_web(self, used):
+        """Links not used for F other joins lose 1 strength; at 0 they go.
+        A link waiting for its name to return is not used, so it does not fade."""
+        for k in list(self.web):
+            if k == used or self._dormant(k):
+                self.web_missed[k] = 0
+                continue
+            missed = self.web_missed.get(k, 0) + 1
+            if missed >= self.web_fade:
+                missed = 0
+                self.web[k][0] -= 1
+                if self.web[k][0] <= 0:
+                    del self.web[k]
+                    self.web_missed.pop(k, None)
+                    continue
+            self.web_missed[k] = missed
 
     def web_list(self):
         def part(label):
@@ -76,7 +108,7 @@ class Session:
         listed = []
         for (a, b), (strength, lean) in sorted(self.web.items()):
             named = [x for x in (a, b) if not x.startswith("#")]
-            dormant = any(x not in self.names.values() for x in named)
+            dormant = self._dormant((a, b))
             listed.append({"a": a, "b": b, "strength": strength, "lean": lean,
                            "dormant": dormant})
         return listed
@@ -112,6 +144,7 @@ class Session:
         self.grid.links = {}
         self.history = []
         self.web = {}
+        self.web_missed = {}
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -285,6 +318,8 @@ class Session:
                 lean += 0 if e.result is None else (e.result > 0 and e.result < 128) - (e.result > 127)
                 self.web[key] = [min(STRENGTH_MAX, strength + 1),
                                  max(LEAN_MIN, min(LEAN_MAX, lean))]
+                if self.web_fade:
+                    self._fade_web(key)
         for (port, _), strength in e.faded:
             self.history.append({"x": x, "y": y, "entry": port,
                                  "faded": strength})
@@ -339,6 +374,8 @@ class Session:
             "history": self.history,
             "names": self.names,
             "web": self.web_list(),
+            "web_fade": self.web_fade,
+            "seed_cap": self.seed_cap,
         }
 
     def rule_list(self):
@@ -364,7 +401,8 @@ class Session:
         return {"width": g.width, "height": g.height, "mode": g.mode,
                 "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
-                            "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())]}}
+                            "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
+                            "fade": self.web_fade, "seed": self.seed_cap}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -387,6 +425,7 @@ class Session:
                 fresh.grid.links[key] = (strength, lean, missed)
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
+        fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX))
         for a, b, s, l in context.get("web", []):
             if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
                 raise ValueError("a link in the saved context is out of range")

@@ -118,6 +118,8 @@
         links to a name that is no longer in the table are greyed and wake up if it comes back.</div>
       <textarea id="ctable" rows="4" spellcheck="false" placeholder="door = 12&#10;key = 40"></textarea>
       <button id="setctx">Set context</button>
+      <label>web fades after <input id="wfade" type="number" min="0" max="15" value="0" style="width:3.5em"> joins (0 = never)</label>
+      <label>seed at most <input id="wseed" type="number" min="0" max="7" value="7" style="width:3.5em"> strength</label>
       <svg id="webmap" width="100%" viewBox="0 0 700 260" hidden></svg>
       <div id="web"></div></div>
     <div class="box" id="linkpanel" hidden><h2>What the links did (newest at the bottom)</h2>
@@ -435,6 +437,8 @@ function drawHistory() {
 function drawWeb() {
   if (document.activeElement !== $("ctable"))
     $("ctable").value = Object.entries(S.names).map(([v, n]) => `${n} = ${num(+v)}`).join("\n");
+  if (document.activeElement !== $("wfade")) $("wfade").value = S.web_fade;
+  if (document.activeElement !== $("wseed")) $("wseed").value = S.seed_cap;
   drawWebMap();
   const box = $("web"); box.textContent = "";
   if (!S.web.length) return;
@@ -517,7 +521,7 @@ async function tickOnce() {
 
 $("send").onclick = send;
 $("signed").onchange = () => S && draw();
-$("setctx").onclick = () => call("/context", {table: $("ctable").value});
+$("setctx").onclick = () => call("/context", {table: $("ctable").value, fade: +$("wfade").value, seed: +$("wseed").value});
 $("steer").onchange = steerChanged;
 steerChanged();
 $("forget").onclick = () => { stop(); call("/forget", {}); };

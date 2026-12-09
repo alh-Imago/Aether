@@ -323,6 +323,38 @@ class LinkTests(unittest.TestCase):
         s.queue("N1", ["key"]); s.queue("W1", ["door"]); s.run()
         self.assertEqual([v[:2] for v in s.grid.links.values()], [(1, -1)])
 
+    def test_web_fades_and_dormant_links_do_not(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_context("door = 9\nkey = 4\nlatch = 5")
+        s.set_web_rules(2, 7)
+        s.web = {("door", "latch"): [2, 1], ("door", "gate"): [2, 1]}  # gate has no number: waiting
+        for _ in range(4):   # four joins of door+key, none of them door+latch
+            s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(s.web[("door", "key")][0], 4)
+        self.assertNotIn(("door", "latch"), s.web)        # faded out after two steps of two joins
+        self.assertEqual(s.web[("door", "gate")], [2, 1])  # dormant: untouched
+        for bad in ((16, 0), (0, 8), (-1, 0)):
+            with self.assertRaises(ValueError):
+                s.set_web_rules(*bad)
+        data = json.loads(json.dumps(s.save()))
+        t = Session(); t.load(data)
+        self.assertEqual((t.web_fade, t.seed_cap), (2, 7))
+
+    def test_a_wrong_seed_is_corrected_by_use(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_context("door = 9\nkey = 4")
+        s.web = {("door", "key"): [7, 7]}     # the old context: door then key is strongly positive
+        s.set_context("door = 4\nkey = 9")   # new table: same names, numbers swapped, so it now gives a negative
+        s.set_web_rules(0, 2)                 # seeds start at strength 2 only, so they cannot steer yet
+        s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(list(s.grid.links.values())[0][:2], (3, 6))   # seeded (2, +7), one contrary use
+        self.assertEqual(s.web[("door", "key")], [7, 6])
+        s.grid.links = {}                                              # a wiped cell starts from the web again
+        s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(list(s.grid.links.values())[0][:2], (3, 5))
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()

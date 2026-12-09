@@ -51,4 +51,5 @@ Later
       READY 77).
 - [x] Context table at the edges, web of meanings saved with it (PC, 2026-12-09).
 - [x] Web seeds new cell links (2026-12-09).
-- [ ] Should the web also fade, or steer cells that have no link of their own? Hardware table later.
+- [x] Web fading and a seed cap, both off by default (2026-12-09).
+- [ ] Stored contexts with an overlap matcher; web pruning by strength; self-set steers-at (see docs/hexn-ideas.md). Hardware table later.
