@@ -703,3 +703,26 @@ Study: `python3 -m examples.port_turn`; option `Grid(port_turn="fixed" | "rotate
   data (e.g. which port was served last by a value-independent count), accept that it is a
   different, less predictable machine, and make it a switch that is off by default.
 - Open: check what the RTL does on a simultaneous arrival, and whether the simulator and RTL tie-break agree.
+
+## 2026-12-09, what makes an array stall (simulator, stalled-array item, first step: causes)
+
+Study: `python3 -m examples.stall_causes`: 300 random 4x4 grids per row, 40 values in from the edges, small queues, wait-when-full.
+
+- **A stall needs a full queue.** Queue depth is the biggest lever: 300 of 300 grids stall at depth 1, 298 at 2, about 210 at 4, 2 at 8. A queue that never fills never holds anything.
+- **Starved of input is the main root cause.** Most held values sit at a cell whose partner side has
+  nothing coming ("silent": a neighbour faces that side but nothing is sent there, or "edge": only the
+  host could supply it). One side gets more values than the other, its queue fills, and the sender
+  behind it waits for ever. Counts at depth 2, all at once: 96 edge, 1694 silent, 706 blocked.
+- **Clashes cause the spread, not the start.** Putting the same 40 values in all at once gives long
+  "blocked" chains (a held cell holding up the cell behind it: 706 at depth 2) and grids with a ring of
+  waiting cells (77 of 298). Putting them in one per tick gives 0 blocked and 0 rings; the stalls
+  that remain are the single starved cells. The stall count is about the same either way, so clashing
+  inputs do not start a stall, they turn one starved cell into a stalled region.
+- **Rings are not needed.** A feed-forward grid (inputs N and W, outputs E and S, no loop) still stalls
+  (284 of 300 at depth 2) with no ring, just starvation plus blocked chains.
+- **Expiry does not cure these.** With depth 2 and the same 40 values at once, expiry 2, 4, 8 or 16
+  leaves 298 of 300 still stalled. Reason, from the code: expiry counts arrivals the cell has taken,
+  and a stalled cell takes none, so its count never reaches the limit. (The earlier expiry study
+  unclogged cells because arrivals were still being taken.)
+- Implication: a give-up has to count something that still moves while the cell is stuck: the
+  attempts to deliver (each tick a value waits), or arrivals offered, not arrivals taken.
