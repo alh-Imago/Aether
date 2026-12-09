@@ -801,3 +801,21 @@ Alan's aim: Aether as a side helper to an LLM, which sends batches of tokenised 
 - Table of the 255 commonest tokens (names and subject words included): word counts (bag NB) 93% at 5 words, 99% from 20; ordered web 85% to 99%; weighted 92 to 99%; full-count bigrams 89 to 99%.
 - Table of the 255 commonest tokens shared by both texts (names and subject words dropped, so style and general vocabulary): bag NB 81% at 5 words, 89% at 10, 95% at 20, 99% at 80. Weighted web 83, 90, 97, 99; full-count bigrams 79, 91, 97, 99. Order gives about 1 to 2 points over words at 10 to 20 words and none beyond; the Session matcher's shared-over-union score is the weakest (74 to 96%; the plain overlap of words is at chance, 50%, because both texts use the same shared words).
 - Reading: even with subject words removed, fiction against technical prose is mostly a word-frequency difference, so order adds little. The author test (several fiction authors, train on one book, test on another) is the one that can show more; it needs at least two more authors from Alan.
+
+## 2026-12-09, four old English authors, style words only (Gutenberg text, counts only)
+
+`EQUAL=1 N=1000 python3 -m examples.author_test ...`: Aguilar (The Mother's Recompense, two volumes), Kipling (The Jungle Book), Defoe (Robinson Crusoe), Dickens (David Copperfield); each cut to the same 36,642 training words and 15,704 test words, 1000 streams per author per length (4000 trials a cell, about 0.7 points of noise). Guessing is 25%. Aguilar trains on volume 1 and tests on volume 2; the others split one book 70/30, so their test text shares a story with the training text (names are mostly removed by the shared-words table).
+
+- Table of the 255 commonest tokens shared by all four authors (names and subject words dropped):
+
+| stream words | bag NB | ordered web (matcher score) | weighted web | full-count bigrams |
+|---|---|---|---|---|
+| 5 | 43% | 38% | 43% | 42% |
+| 10 | 51% | 44% | 50% | 49% |
+| 20 | 58% | 52% | 58% | 56% |
+| 40 | 65% | 58% | 66% | 67% |
+| 80 | 73% | 70% | 76% | 77% |
+
+- Order starts to pay from about 40 words: the weighted 3-bit web and full-count bigrams are 3 to 4 points ahead of word counts at 80 words (76 and 77 against 73), level at 20, and no better below. The gain is real but modest. The weighted 3-bit web again loses almost nothing against full counts. The Session matcher's score (shared pairs over all pairs) is 3 to 7 points behind everything else and is the thing to fix.
+- With the commonest-tokens table (names and subject words in, one run of 800 trials) word counts win outright (82% against 71 to 82% at 80 words): subject words carry more than order, as before.
+- Limits: one book per author for three of the four (same story in train and test), authors from different decades and styles, one tokeniser.

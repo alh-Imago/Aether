@@ -7,8 +7,10 @@ headers and footers are cut. Only counts are printed. Two table choices:
   shared      the 255 commonest tokens that are common (at least 1 per 10,000 words) in EVERY context,
               so names and subject words drop out and what is left is the small words and the
               general vocabulary: style, not subject
+Set EQUAL=1 to cut every context to the same amount of training and test text.
 Methods as in real_corpus.py.
 """
+import os
 import random
 import re
 import sys
@@ -39,6 +41,10 @@ def load(args):
             w = words(files[0])
             k = int(len(w) * 0.7)
             data[name] = (w[:k], w[k:])
+    if os.environ.get("EQUAL"):          # same amount of training and test text for every context
+        k = min(len(tr) for tr, _ in data.values())
+        t = min(len(te) for _, te in data.values())
+        data = {n: (tr[:k], te[:t]) for n, (tr, te) in data.items()}
     return data
 
 
@@ -67,7 +73,7 @@ def models(data, names):
     return out
 
 
-def trial(data, names, mods, L, rng, n=200):
+def trial(data, names, mods, L, rng, n=int(os.environ.get("N", 200))):
     hits, total = Counter(), 0
     for k, (_, te) in data.items():
         v = [w for w in te if w in names]
