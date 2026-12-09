@@ -107,7 +107,7 @@
   <label title="how many values a waiting cell can queue">queue <input type="number" id="depth" min="1" max="64"></label>
   <label title="what a value does when the queue it needs is full: wait (the board does) or be dropped and counted. Press Apply">when full <select id="full"><option value="wait">wait</option><option value="drop">drop</option></select></label>
   <label title="drop a waiting value after this many other arrivals at its cell; 0 = never. Press Apply">expire <input type="number" id="expire" min="0" max="255"></label>
-  <label title="raise an error flag when a cell has a value held for it and takes nothing for this many ticks; 0 = off. It only reports, nothing in the grid changes">watchdog <input type="number" id="dog" min="0" max="255" style="width:3.5em"></label>
+  <label title="a scanner visits one cell per tick; a cell that is blocked and has taken no data on this many visits in a row raises an error flag (laps of the scanner); 0 = off. It only reports, nothing in the grid changes">watchdog (laps) <input type="number" id="dog" min="0" max="255" style="width:3.5em"></label>
   <button id="resize">Apply</button>
   <select id="example"><option value="">load example...</option></select>
   <button id="save">Save</button>

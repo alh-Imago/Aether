@@ -138,7 +138,7 @@ class Event:
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait", port_turn="fixed", watchdog=0):
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0, when_full="wait", port_turn="fixed", watchdog=0, scan=False):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if depth < 1:
@@ -155,6 +155,11 @@ class Grid:
         # error flag (code E_HELD) naming the cell and the held sides. It only reports; the grid is
         # unchanged. A flag can be a false one (a late partner); the host sorts that out.
         self.watchdog = watchdog
+        # scan=False: the watchdog number is ticks, counted exactly per cell (a study version).
+        # scan=True: one scanner visits one cell per tick, round and round. A cell only sets a
+        # "took data" bit and shows whether it is blocked; the scanner keeps the strikes, so the
+        # number is laps: a cell blocked with no data taken on that many visits in a row is flagged.
+        self.scan = scan
         self.cell_watchdog = {}   # (x, y) -> its own number instead of the grid-wide one (0 = off)
         if port_turn not in ("fixed", "rotate"):
             raise ValueError("port_turn must be 'fixed' or 'rotate'")
@@ -203,6 +208,9 @@ class Grid:
         self.turn = {}
         self.ties = 0
         self.quiet = {}     # cell -> ticks held with nothing taken
+        self.scan_at = 0    # scanner: next cell to visit (row by row)
+        self.progress = set()   # cells that took data since the scanner last looked
+        self.strikes = {}   # scanner: cell -> visits in a row blocked with no data
         self.flagged = set()  # cells already flagged in this quiet spell
         self.errors = []    # (tick, code, cell, detail), oldest first, kept to the last 200
         self.deadlocked = False  # nothing could be taken: every packet is waiting for space that never comes
@@ -292,12 +300,13 @@ class Grid:
             self._handle(cell, port, packet_history, value)
             handled += 1
             taken.add(cell)
+        self.progress |= taken
         held_by = self._watch(kept, taken)
         self.pending = kept + self.pending      # suspended ones go first, so order is kept
         self.senders = kept_by + self.senders
         self.deadlocked = bool(arrivals) and handled == 0 and len(kept) == len(arrivals)
         if self.deadlocked:     # nothing can ever move again, so no need to wait out the watchdog
-            for cell, ports in held_by.items():
+            for cell, ports in ([] if self.scan else held_by.items()):
                 if (self.watchdog or self.cell_watchdog.get(cell)) and cell not in self.flagged:
                     self._flag(cell, ports)
         self.tick += 1
@@ -308,6 +317,9 @@ class Grid:
         for cell, port, _, _ in kept:
             if port not in held.setdefault(cell, []):
                 held[cell].append(port)
+        if self.scan:
+            self._scan(held)
+            return held
         self.quiet = {c: (0 if c in taken else self.quiet.get(c, 0) + 1) for c in held}
         self.flagged &= {c for c, n in self.quiet.items() if n}
         for cell, n in self.quiet.items():
@@ -315,6 +327,28 @@ class Grid:
             if limit and n >= limit and cell not in self.flagged:
                 self._flag(cell, held[cell])
         return held
+
+    def _scan(self, held):
+        """One scanner visit: look at one cell, count a strike if it is blocked and took no data
+        since the last look, otherwise clear its strikes (and its flag, so it can raise another)."""
+        cell = (self.scan_at % self.width, self.scan_at // self.width)
+        self.scan_at = (self.scan_at + 1) % (self.width * self.height)
+        if cell in held and cell not in self.progress:
+            self.strikes[cell] = self.strikes.get(cell, 0) + 1
+        else:
+            self.strikes.pop(cell, None)
+            self.flagged.discard(cell)
+        self.progress.discard(cell)
+        limit = self.cell_watchdog.get(cell, self.watchdog)
+        if limit and self.strikes.get(cell, 0) >= limit and cell not in self.flagged:
+            self._flag(cell, held[cell])
+
+    def scan_pending(self):
+        """Is the scanner still to flag a blocked cell? (A stalled grid keeps ticking until it has.)"""
+        if not self.scan:
+            return False
+        cells = {a[0] for a in self.pending}
+        return any((self.cell_watchdog.get(c, self.watchdog)) and c not in self.flagged for c in cells)
 
     def _flag(self, cell, ports):
         self.flagged.add(cell)

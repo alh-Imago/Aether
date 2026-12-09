@@ -272,7 +272,7 @@ def test_port_turn_rejects_unknown_name():
 
 
 def _starved(**kw):
-    g = Grid(1, 1, depth=2, **kw)
+    g = Grid(1, 1, depth=2, **kw)   # exact per-tick watchdog unless scan=True is passed
     g.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
     g.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
     for v in (1, 2, 3, 4):          # N only: the queue fills and the third value is held
@@ -328,3 +328,44 @@ def test_session_reports_errors_keeps_setting_and_clears():
     assert s.state()["cell_watchdog"] == [[0, 0, 5]]
     s.set_watchdog("", 0, 0)
     assert s.state()["cell_watchdog"] == []
+
+
+def test_scanner_flags_after_laps_and_data_resets_it():
+    from sim.grid import E_HELD
+    g = _starved(watchdog=2, scan=True)       # 1x1: one visit per tick, so 2 laps = 2 quiet visits
+    assert [(c, cell, d) for _, c, cell, d in g.errors] == [(E_HELD, (0, 0), "N")]
+    # a cell that keeps taking data is never flagged: feed a partner every tick
+    h = Grid(1, 1, depth=2, watchdog=2, scan=True)
+    for pair in ("NW", "WN"):
+        h.set_rule((0, 0), pair, op="add", k=0, out=("E",))
+    for _ in range(12):
+        for v in (1, 2, 3):
+            h.inject((0, 0), "N", v)
+        h.inject((0, 0), "W", 9)
+        h.step()
+    assert h.errors == []
+
+
+def test_scanner_lap_length_follows_grid_size():
+    g = Grid(4, 4, depth=2, watchdog=1, scan=True)
+    g.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
+    g.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
+    for v in (1, 2, 3):
+        g.inject((0, 0), "N", v)
+    for _ in range(40):
+        g.step()
+    first = g.errors[0][0]
+    assert 2 <= first <= 17            # within about a lap (16 visits) of becoming quiet
+    assert len(g.errors) == 1          # and only once
+
+
+def test_session_keeps_ticking_a_stalled_grid_until_scanner_flags():
+    s = Session(1, 1, depth=2)
+    s.set_watchdog(2)
+    s.grid.set_rule((0, 0), "NW", op="add", k=0, out=("E",))
+    s.grid.set_rule((0, 0), "WN", op="add", k=0, out=("E",))
+    for v in (1, 2, 3):
+        s.grid.inject((0, 0), "N", v)
+    for _ in range(10):
+        s.step()
+    assert s.state()["errors"] and not s.busy()

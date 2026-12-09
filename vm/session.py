@@ -37,7 +37,7 @@ class Session:
             when_full = self.grid.when_full
         if when_full not in ("wait", "drop"):
             raise ValueError("when a queue is full: wait or drop")
-        self.grid = Grid(width, height, mode, depth, expire, when_full, watchdog=self.watchdog)
+        self.grid = Grid(width, height, mode, depth, expire, when_full, watchdog=self.watchdog, scan=True)
         self.grid.prior = self._prior
         self.history = []  # what the linked rules did; survives reset
         # The context: one name per number, and the web of links the cells have
@@ -446,7 +446,7 @@ class Session:
 
     # ---- running --------------------------------------------------------------
     def busy(self):
-        return bool((self.grid.pending and not self.grid.deadlocked) or self.queues)
+        return bool((self.grid.pending and (not self.grid.deadlocked or self.grid.scan_pending())) or self.queues)
 
     def step(self):
         if not self.busy():
