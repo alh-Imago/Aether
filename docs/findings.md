@@ -913,3 +913,24 @@ examples/card_job_test on the pair board: sending each stream as bursts (rules o
 A table holds at most 255 meanings, so a tokenizer's vocabulary has to be mapped onto concepts. `vm.ingest.concepts_from` keeps the commonest words as themselves, groups the next ones (to the 4000 commonest) by the words that stand just before and after them (k-means, cosine, standard library, 3.7 s for a 125,000-word book), and sends everything else to a catch-all concept. Contexts carry the mapping in an `aether-context` of version 2 (aliases, other); jobs accept number tokens and answer `related` questions.
 Experiment (host-side scoring, three authors, a context from one book each, held-out streams from a second book): top 200 words with the rest dropped 72% (194 of 270 streams of 200 words), one catch-all in place of dropping 70%, 100 own + 98 clusters + catch-all 75%; on a second set of streams 71%, 69%, 74%; at 60 words 62, 62, 62% and 63, 61, 66%. Consistent but small (a difference of 1 to 3 points is within the noise of 270 to 450 streams): mapping costs nothing and is probably a little better. A catch-all alone is slightly worse than dropping.
 Through the real pipeline (CLI, cells, calibration; 180 streams of 200 words from a second book of each author): plain table 119 right (66%) with 37% of tokens meaningless, concepts 127 right (71%) with none; calibrated clear best 80 right of 94 called (plain) and 76 of 91 (concepts).
+
+### Six books through the real CLI, calibrated (9 Dec 2026)
+`TABLEOPTS=... LEN=... bash examples/books_calibrate.sh` (needs the six Gutenberg texts; GloVe 100d for vectors).
+Contexts built from the first half of each book (one shared 200-concept table); calibration streams from the next
+quarter, 360 test streams (60 per book) from the last quarter; clear-best margin calibrated to a 90% target.
+
+| table | 200 words: top score right | clear best called / right | 60 words: top right | clear best called / right |
+|---|---|---|---|---|
+| plain top-200 | 205 (57%) | 93 / 67 (72%) | 165 (46%) | 6 / 6 |
+| neighbour clusters | 224 (62%) | 116 / 86 (74%) | 178 (49%) | 19 / 12 |
+| word vectors | 247 (69%) | 193 / 160 (83%) | 176 (49%) | 82 / 59 (72%) |
+
+- Vectors give the best top-score accuracy at 200 words (+12 points over plain, +6 over neighbours) and by far the
+  most clear-best calls (193 of 360), at 83% right.
+- No table reached the 90% target on held-out books: the margin learned from the calibration quarter is optimistic
+  for the test quarter (a 6-way task with 60 streams per class is a small calibration set). Treat the target as
+  an aim, and read the right/called figure for the real rate.
+- At 60 words vectors and neighbours tie on top score (176 vs 178); vectors call clear best far more often but at
+  only 72% right, so short streams still give no reliable clear best.
+- Together with the host-side test above: vectors help on topic-like tasks, not on author identification. Still a
+  static GloVe stand-in; a real LLM's token embeddings are the thing to try next.
