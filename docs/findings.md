@@ -361,3 +361,17 @@ Existing image, no rebuild. Links read back from the card: 1,1 N>W 5/+5,
 2,2 N>E 5/+5, 1,2 N>E 3/+3, matching the simulator. As noted above, 2,2 learns
 N then E here because the values are sent one at a time.
 
+## 2026-12-09, waiting values can expire (PC only); edge boxes labelled
+
+Alan agreed old waiting values should be dropped. Setting "expire" = E, for the
+whole grid, 0 = never (the default, so earlier results are unchanged): a waiting
+value goes once E further arrivals have come to its cell without taking it.
+
+- Counted in arrivals, not rule firings: a cell with only one side arriving
+  fires nothing, and would never clear.
+- Not time: if nothing arrives at a cell, its values stay.
+- With a long queue on one side, newer values push out older ones.
+- Not in the hardware yet; the board check says so.
+
+The front end now outlines edge inputs that feed a working cell and names it.
+

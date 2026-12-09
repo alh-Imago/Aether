@@ -1,10 +1,11 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
-from sim.grid import turning, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
+from sim.grid import turning, STEP, OPPOSITE, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
+MAX_EXPIRE = 255
 PAIRS = tuple(a + b for a in PORTS for b in PORTS if a != b)
 LOG_KEPT = 200
 OUT_KEPT = 50
@@ -12,11 +13,11 @@ HISTORY_KEPT = 100
 
 
 class Session:
-    def __init__(self, width=4, height=4, mode="path", depth=16):
-        self.new(width, height, mode, depth)
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0):
+        self.new(width, height, mode, depth, expire)
 
     # ---- setup ------------------------------------------------------------
-    def new(self, width, height, mode, depth=None):
+    def new(self, width, height, mode, depth=None, expire=None):
         width, height = int(width), int(height)
         if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
             raise ValueError(f"sides must be 1 to {MAX_SIDE}")
@@ -25,14 +26,19 @@ class Session:
         depth = int(depth)
         if not 1 <= depth <= MAX_DEPTH:
             raise ValueError(f"queue depth must be 1 to {MAX_DEPTH}")
-        self.grid = Grid(width, height, mode, depth)
+        if expire is None:
+            expire = self.grid.expire
+        expire = _number(expire)
+        if not 0 <= expire <= MAX_EXPIRE:
+            raise ValueError(f"expire must be 0 (never) to {MAX_EXPIRE}")
+        self.grid = Grid(width, height, mode, depth, expire)
         self.history = []  # what the linked rules did; survives reset
         self.reset()
 
-    def resize(self, width, height, mode, depth=None):
+    def resize(self, width, height, mode, depth=None, expire=None):
         """New size or mode, keeping the rules that still make sense."""
         old, learned = self.grid.rules, self.grid.links
-        self.new(width, height, mode, depth)
+        self.new(width, height, mode, depth, expire)
         dropped = 0
         for cell, table in old.items():
             for (port, history), r in table.items():
@@ -152,6 +158,34 @@ class Session:
         return {"N": (i, 0), "E": (self.grid.width - 1, i),
                 "S": (i, self.grid.height - 1), "W": (0, i)}[side], side
 
+    def feeds(self):
+        """Which cell each edge input ends up working in: {edge: [x, y]}.
+
+        Follows plain wires (pass to one side, nothing else) to the first cell
+        that does something more. Inputs that only cross the grid, or reach a
+        side with no rule, are left out.
+        """
+        found = {}
+        for name in self.edge_names():
+            cell, side = self.edge_cell(name)
+            seen = set()
+            while (cell, side) not in seen:
+                seen.add((cell, side))
+                table = self.grid.rules.get(cell, {})
+                paired = any(len(port) == 2 and side in port for port, _ in table)
+                single = [(h, r) for (port, h), r in table.items() if port == side]
+                if not paired and not single:
+                    break
+                out = _wire(side, single) if not paired else None
+                if out is None:
+                    found[name] = list(cell)
+                    break
+                x, y = cell[0] + STEP[out][0], cell[1] + STEP[out][1]
+                if not (0 <= x < self.grid.width and 0 <= y < self.grid.height):
+                    break
+                cell, side = (x, y), OPPOSITE[out]
+        return found
+
     def queue(self, name, values):
         """Add values to an edge's input; one goes in per tick."""
         self.edge_cell(name)
@@ -215,6 +249,8 @@ class Session:
             problems.append("the board has no 'state' mode")
         if self.grid.width > 4 or self.grid.height > 4:
             problems.append("the board build is 4 x 4")
+        if self.grid.expire:
+            problems.append("the board does not expire waiting values yet")
         for cell, table in sorted(self.grid.rules.items()):
             try:
                 pair_config(table)
@@ -233,6 +269,8 @@ class Session:
                         for (x, y), queues in g.waiting.items()
                         for side, q in queues.items()],
             "depth": g.depth, "lost": g.lost,
+            "expire": g.expire, "expired": g.expired,
+            "feeds": self.feeds(),
             "flight": [{"x": c[0], "y": c[1], "port": p, "history": h, "value": v}
                        for c, p, h, v in g.pending],
             "fired": [{"x": e.cell[0], "y": e.cell[1], "port": e.port,
@@ -267,11 +305,11 @@ class Session:
     def save(self):
         g = self.grid
         return {"width": g.width, "height": g.height, "mode": g.mode,
-                "depth": g.depth, "rules": self.rule_list()}
+                "depth": g.depth, "expire": g.expire, "rules": self.rule_list()}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
-                        data.get("depth", 16))
+                        data.get("depth", 16), data.get("expire", 0))
         for r in data["rules"]:
             if r.get("wait"):
                 raise ValueError("saved before pair rules: set the two-input "
@@ -289,6 +327,17 @@ class Session:
                 key = ((r["x"], r["y"]), (r["port"], r["history"]))
                 fresh.grid.links[key] = (strength, lean, missed)
         self.__dict__.update(fresh.__dict__)   # only if every rule was good
+
+
+def _wire(side, single):
+    """The side a one-input side just passes on to, or None if it does more."""
+    if len(single) != 1:
+        return None
+    history, r = single[0]
+    if history != ANY or r.op != "pass" or r.turn or r.link or r.store is not None:
+        return None
+    out = (OPPOSITE[side],) if r.out == "opposite" else r.out
+    return out[0] if len(out) == 1 else None
 
 
 def _number(value):
@@ -317,6 +366,11 @@ def _signed_byte(value):
 
 
 def _describe(e):
+    gone = "".join(f", {value} waiting from {side} expired" for side, value in e.expired)
+    return _what(e) + gone
+
+
+def _what(e):
     history = "" if e.history in (ANY, START) else f" history {e.history}"
     text = f"tick {e.tick}: cell {e.cell[0]},{e.cell[1]} got {e.value} on {e.port}{history}"
     if e.note == "waits":

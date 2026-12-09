@@ -52,6 +52,8 @@
           padding:4px; width:112px; min-height:76px; font-size:12px; }
   .edge.side { width:128px; height:112px; }
   .edge label { color:var(--dim); display:block; }
+  .edge.feeds { border:2px solid #c58cff; }
+  .edge.feeds label { color:#d9b8ff; }
   .edge input { width:100%; padding:2px 4px; font-size:12px; border-color:#6a5330; }
   .edge .queue { color:var(--in); height:15px; overflow:hidden; white-space:pre; line-height:1.15; }
   .edge .out { color:var(--out); min-height:17px; max-height:34px; overflow:auto; word-break:break-word; }
@@ -94,6 +96,7 @@
   <select id="mode"><option value="path">history from path</option>
     <option value="none">no history</option><option value="state">cell's last port</option></select>
   <label title="how many values a waiting cell can queue">queue <input type="number" id="depth" min="1" max="64"></label>
+  <label title="drop a waiting value after this many other arrivals at its cell; 0 = never. Press Apply">expire <input type="number" id="expire" min="0" max="255"></label>
   <button id="resize">Apply</button>
   <select id="example"><option value="">load example...</option></select>
   <button id="save">Save</button>
@@ -151,7 +154,7 @@
     <div class="box"><h2>Board check (4 x 4 Tang)</h2><div id="boardcheck" class="hint"></div></div>
     <div class="box"><h2>What happened</h2><div id="log"></div></div>
     <div class="hint">Type numbers (-128 to 255, spaces between) in the orange boxes round the edge, press
-      Send inputs, then Step or Play. The boxes empty once sent. A purple cell is one that learns. One value per box goes in each tick. Green numbers are what
+      Send inputs, then Step or Play. The boxes empty once sent. A purple cell is one that learns. A purple edge box feeds a cell that does more than pass values on. One value per box goes in each tick. Green numbers are what
       came out on that side. One hop per tick: this is not the board's clock timing.</div>
   </aside>
 </main>
@@ -200,7 +203,9 @@ function build() {
   const place = (node, col, row) => { node.style.gridColumn = col; node.style.gridRow = row; b.appendChild(node); };
   const edge = (name, side) => {
     const d = el("div", "edge" + (side ? " side" : ""));
-    d.appendChild(el("label", "", name));
+    d.id = "edge-" + name;
+    const label = el("label", "", name); label.id = "name-" + name;
+    d.appendChild(label);
     const i = el("input"); i.id = "in-" + name; i.placeholder = "in";
     i.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
     d.appendChild(i);
@@ -309,8 +314,10 @@ function draw() {
   }
   $("mode").value = S.mode;
   if (document.activeElement !== $("depth")) $("depth").value = S.depth;
+  if (document.activeElement !== $("expire")) $("expire").value = S.expire;
   $("tick").textContent = `tick ${S.tick}` + (S.busy ? " (busy)" : "") +
-    (S.lost ? `, ${S.lost} lost to a full queue` : "");
+    (S.lost ? `, ${S.lost} lost to a full queue` : "") +
+    (S.expired ? `, ${S.expired} expired` : "");
   const held = {}; S.held.forEach(([x,y,v]) => held[x+","+y] = v);
   for (let y = 0; y < S.height; y++) for (let x = 0; x < S.width; x++) {
     const c = $(`c-${x}-${y}`); c.textContent = ""; c.className = "cell";
@@ -350,6 +357,9 @@ function draw() {
     const n = "NS".includes(side) ? S.width : S.height;
     for (let i = 0; i < n; i++) {
       const name = side + i;
+      const to = S.feeds[name];   // the cell this input ends up working in
+      $("edge-"+name).classList.toggle("feeds", !!to);
+      $("name-"+name).textContent = name + (to ? ` → cell ${to[0]},${to[1]}` : "");
       $("q-"+name).textContent = S.queues[name] ? "waiting: " + S.queues[name].map(num).join(" ") : "";
       const out = $("out-"+name);
       out.textContent = (S.outputs[name] || []).map(o => num(o[1])).join(" ");
@@ -465,7 +475,7 @@ $("run").onclick = () => { stop(); call("/run", {}); };
 $("reset").onclick = () => { stop(); call("/reset", {}); };
 $("clear").onclick = () => { stop(); if (confirm("Remove every rule?")) call("/clear", {}); };
 $("resize").onclick = () => { stop(); call("/resize",
-  {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value}); };
+  {width:$("w").value, height:$("h").value, mode:$("mode").value, depth:$("depth").value, expire:$("expire").value}); };
 $("example").onchange = e => {
   stop(); if (e.target.value) call("/example", {name:e.target.value}); e.target.value = "";
 };

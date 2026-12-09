@@ -41,6 +41,10 @@ the same cell runs OTHER entries since this one was last used. Time alone does
 nothing. At strength 0 the link is forgotten, lean included. Nothing locks.
 reset() forgets links unless keep_links=True.
 
+Expiry (expire=E on the grid; 0 = never): a waiting value is dropped once E
+further arrivals have come to its cell without taking it. Arrivals count, not
+ticks: a quiet cell keeps what it holds. An arrival that does take it wins.
+
 Modes (set for the whole grid):
   none   rules see the arrival port only
   path   rules also see the history carried in the packet
@@ -128,16 +132,20 @@ class Event:
     sent: tuple = ()  # the sides the result actually went to
     link: object = None  # ((strength, lean) before, after) for a linked rule
     faded: tuple = ()  # (entry, strength now) for links that lost strength
+    expired: tuple = ()  # (side, value) of waiting values dropped as too old
 
 
 class Grid:
-    def __init__(self, width=4, height=4, mode="path", depth=16):
+    def __init__(self, width=4, height=4, mode="path", depth=16, expire=0):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         if depth < 1:
             raise ValueError("queue depth must be at least 1")
         self.width, self.height, self.mode = width, height, mode
         self.depth = depth  # queue length on paired sides
+        if expire < 0:
+            raise ValueError("expire must be 0 (never) or more")
+        self.expire = expire  # arrivals a waiting value survives
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
         self.reset()
@@ -152,6 +160,9 @@ class Grid:
         self.waiting = {}  # (x, y) -> {side: deque of (order, value)}, no empties
         self.arrivals = 0  # counts queued values, to find the oldest
         self.lost = 0  # arrivals dropped because a queue was full
+        self.seen = {}  # (x, y) -> arrivals at this cell so far
+        self.born = {}  # queued value's order number -> its cell's count then
+        self.expired = 0  # waiting values dropped as too old
         self.pending = []  # (cell, port, packet_history, value)
         self.events = []
         self.outputs = []  # (tick, cell, edge_port, value)
@@ -231,6 +242,7 @@ class Grid:
         else:
             history = ANY
         self.last_port[cell] = port
+        count = self.seen[cell] = self.seen.get(cell, 0) + 1
 
         table = self.rules.get(cell, {})
         held = self.held.get(cell, 0)
@@ -244,7 +256,8 @@ class Grid:
             ready = [side for side in partners if side in queues]
             if ready:
                 first_port = min(ready, key=lambda side: queues[side][0][0])
-                _, first = queues[first_port].popleft()
+                order, first = queues[first_port].popleft()
+                del self.born[order]
                 if not queues[first_port]:
                     del queues[first_port]
                 key = (first_port + port, ANY)
@@ -254,6 +267,7 @@ class Grid:
                 note = "waits"
                 self.arrivals += 1
                 queues.setdefault(port, deque()).append((self.arrivals, value))
+                self.born[self.arrivals] = count
             else:
                 note = "full"
                 self.lost += 1
@@ -288,10 +302,29 @@ class Grid:
             new = {None: None, "in": value, "out": result}.get(rule.store, rule.store)
             if new is not None:
                 self.held[cell] = new & 0xFF
+        expired = self._expire(cell, count)
         self.events.append(
             Event(self.tick, cell, port, history, value, rule, result,
                   held, self.held.get(cell, 0), note, first, first_port, sent,
-                  change, faded))
+                  change, faded, expired))
+
+    def _expire(self, cell, count):
+        """Drop this cell's waiting values that have been passed over too often."""
+        queues = self.waiting.get(cell)
+        if not self.expire or not queues:
+            return ()
+        gone = []
+        for side, queue in list(queues.items()):
+            while queue and count - self.born[queue[0][0]] >= self.expire:
+                order, value = queue.popleft()
+                del self.born[order]
+                gone.append((side, value))
+            if not queue:
+                del queues[side]
+        if not queues:
+            del self.waiting[cell]
+        self.expired += len(gone)
+        return tuple(gone)
 
     def _fade(self, cell, used, table):
         """Entry `used` just ran: the cell's other links have been passed over."""

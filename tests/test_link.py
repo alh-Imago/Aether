@@ -204,10 +204,77 @@ class LinkTests(unittest.TestCase):
                          {"S1": [12], "W2": [12]})
         self.assertEqual({cell: link[:2] for (cell, _), link in s.grid.links.items()},
                          {(1, 1): (5, 5), (2, 2): (5, 5), (1, 2): (3, 3)})
-        # a value left waiting never ages: it joins whatever comes much later
+        # with expiry off, a value left waiting joins whatever comes much later
         send(N1=[100], W1=[1])
         self.assertEqual(waiting(), [([1, 2, "N"], [99])])
         self.assertEqual(send(N2=[8], E2=[1]), {"W2": [106]})
+
+    def test_a_waiting_value_expires_after_other_arrivals(self):
+        def cell(expire):
+            g = Grid(1, 1, expire=expire)
+            g.set_rule((0, 0), "NW", op="add", out=("E",))
+            g.set_rule((0, 0), "S", out=())
+            return g
+
+        def send(g, *items):
+            for side, value in items:
+                g.inject((0, 0), side, value)
+                g.run()
+
+        g = cell(3)
+        send(g, ("N", 99), ("S", 0), ("S", 0))
+        send(g, ("W", 1))                       # in time: it takes it
+        self.assertEqual([o[3] for o in g.outputs], [100])
+        g = cell(3)
+        send(g, ("N", 99), ("S", 0), ("S", 0), ("S", 0))
+        self.assertEqual((g.waiting, g.born, g.expired), ({}, {}, 1))
+        self.assertEqual(g.events[-1].expired, (("N", 99),))
+        send(g, ("W", 1))                       # nothing left to take
+        self.assertEqual(g.outputs, [])
+
+    def test_same_side_arrivals_age_the_older_ones(self):
+        g = Grid(1, 1, expire=2)
+        g.set_rule((0, 0), "NW", out=("E",))
+        for value in (1, 2, 3, 4):
+            g.inject((0, 0), "N", value)
+            g.run()
+        self.assertEqual([v for _, v in g.waiting[(0, 0)]["N"]], [3, 4])
+
+    def test_quiet_or_no_expiry_keeps_waiting_values(self):
+        for expire, others in ((1, 0), (0, 50)):
+            g = Grid(1, 1, expire=expire)
+            g.set_rule((0, 0), "NW", out=("E",))
+            g.set_rule((0, 0), "S", out=())
+            g.inject((0, 0), "N", 7)
+            g.run()
+            for _ in range(others):
+                g.inject((0, 0), "S", 0)
+                g.run()
+            for _ in range(50):
+                g.step()
+            self.assertEqual(len(g.waiting[(0, 0)]["N"]), 1)
+
+    def test_expiry_is_kept_saved_and_not_on_the_board(self):
+        s = Session()
+        s.load(EXAMPLES["two levels"])
+        self.assertEqual(s.grid.expire, 0)
+        s.resize(4, 4, "path", 16, "3")
+        s.resize(4, 4, "path")
+        self.assertEqual(s.grid.expire, 3)
+        self.assertTrue(any("expire" in p for p in s.board_check()))
+        t = Session()
+        t.load(json.loads(json.dumps(s.save())))
+        self.assertEqual(t.grid.expire, 3)
+        with self.assertRaises(ValueError):
+            s.resize(4, 4, "path", 16, -1)
+
+    def test_edges_say_which_cell_they_feed(self):
+        s = Session()
+        s.load(EXAMPLES["two levels"])
+        self.assertEqual(s.feeds(), {"N1": [1, 1], "W1": [1, 1],
+                                     "N2": [2, 2], "E2": [2, 2]})
+        s.load(EXAMPLES["learning link"])
+        self.assertEqual(s.feeds(), {n: [1, 1] for n in ("N1", "E1", "S1", "W1")})
 
     def test_bad_settings_refused(self):
         for kw in ({"link": 8}, {"link": -1}, {"link": 2, "turn": True},
