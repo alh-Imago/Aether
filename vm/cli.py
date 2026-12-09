@@ -304,13 +304,16 @@ def run_command(session, words, out=print, env=None):
     elif c == "calibrate":
         r = do("/calibrate", {"jobs": [_read_json(f) for f in a.files], "target": a.target})
         out(f"{r['streams']} labelled streams over {len(r['classes'])} contexts: right {r['accuracy_raw']:.0%} as scored, "
-            f"{r['accuracy_adjusted']:.0%} after the offsets")
+            f"{r['accuracy_adjusted']:.0%} after the offsets" + (f" (of the {r['streams'] - r['strangers']} that belong to a context; "
+            f"{r['strangers']} streams are strangers)" if r["strangers"] else ""))
         if r["margin"] is None:
             out(f"no lead reached {r['target']:.0%} right: no clear best will be called (the contexts are too alike "
                 "for these streams)")
         else:
             out(f"clear best needs a lead of {r['margin']}: {r['called']} of {r['streams']} streams would be called, "
                 f"{r['right']} of them right ({r['right'] / r['called']:.0%}), target {r['target']:.0%}")
+        if r["strangers"] and r["margin"] is not None:
+            out(f"strangers called: {r['strangers_called']} of {r['strangers']}")
         out("offsets: " + "  ".join(f"{n} {o:+.2f}" for n, o in r["offsets"].items()))
         out("(keep calibration streams apart from the text the contexts were built from)")
     elif c == "uncalibrate":

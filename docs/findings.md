@@ -1023,3 +1023,30 @@ number, so each may include a few paragraphs of the editor's introduction.
   42%), but that is 60 streams from two stories: a hint, not a result.
 - Next: an explicit "none of these" test for clear best (calibrate its margin on out-of-set streams too), and per-author
   breakdown to see which pairs are confused.
+
+### "None of these": calibrating clear best with strangers (9 Dec 2026)
+`jobs.calibrate` now accepts truth `"none"` for a stream from outside the library; a clear best called on one is a wrong
+call, so the margin it learns also holds back on strangers. (Also fixed: streams with exactly the same lead are now
+counted together when a margin is searched; before, a tie could let a margin count only its right half.)
+`STRANGERS=1 bash examples/authors_calibrate.sh`: calibration adds 165 stranger streams (first half of each Book 14
+writer's story); the 330 stranger test streams are the second halves. Same three-author contexts, 200-word streams,
+300 held-out-book test streams.
+
+| table | calibration | clear best called / right (held-out books) | strangers claimed (of 330) | Book 14 in-set called / right |
+|---|---|---|---|---|
+| plain | authors only | 95 / 67 | 57 (17%) | 15 / 7 |
+| plain | with strangers | 13 / 11 | 5 (2%) | 0 |
+| neighbours | authors only | 123 / 86 | 50 (15%) | 10 / 10 |
+| neighbours | with strangers | 23 / 7 | 3 (1%) | 0 |
+| GloVe | authors only | 161 / 117 | 106 (32%) | 20 / 17 |
+| GloVe | with strangers | 9 / 9 | 2 (1%) | 0 |
+
+- Calibrating with strangers works as intended: the claim rate on writers nobody has seen drops from 15-32% to 1-2%.
+- The price is that clear best almost disappears: 9-23 calls out of 300 in-set streams, because a lead big enough to
+  hold back strangers is rarely reached by a 200-word stream. With these contexts, "this is clearly X" and
+  "this is nobody we know" cannot both be answered from one lead.
+- Top-score confusion (same for every calibration; GloVe table): Kipling right 83 of 100, Dickens 43 of 100 (34 go
+  to Defoe, 23 to Kipling), Defoe 62 of 100 (29 to Kipling). Dickens is the weak context: its held-out book (Two
+  Cities) is a historical novel unlike the Dickens it was built from; Defoe's context takes a third of everyone's streams.
+- Strangers' top score goes mostly to Defoe (155 of 330 with GloVe), which suggests a context built from less text
+  scores high on anything. Needs a per-context prior, or an explicit "other" web built from many authors.

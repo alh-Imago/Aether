@@ -367,11 +367,16 @@ def holdout(tokens, truth, streams=100, length=60, start=0.0, stop=1.0, seed=7):
     return out
 
 
+NONE = "none"        # a truth meaning "no stored context": a stream from outside the library
+
+
 def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card=None):
     """Learn from labelled held-out streams what a score lead is worth, and store it in the session.
 
-    Every stream of every job needs a "truth" (its own, or the job's). They are run frozen, on the
-    library as it is. Two things come out:
+    Every stream of every job needs a "truth" (its own, or the job's): a stored context, or "none" for a stream
+    from outside the library (writers no context knows). A clear best called on a "none" stream is a wrong call,
+    so with some of them in, the margin it learns is the one that also holds back on strangers. They are run
+    frozen, on the library as it is. Two things come out:
       offsets  how much each context's score is above the average on streams in general; the matcher then
                takes it off, so a web that scores high on everything stops winning by habit. Worked out
                per true class and averaged, so a class with more streams does not skew it.
@@ -391,13 +396,16 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
         reply = run_job(session, job, raw=True, card=card)
         for stream, sent in zip(reply["streams"], job["streams"]):
             truth = sent.get("truth", job.get("truth"))
-            if truth not in session.contexts:
+            if truth not in session.contexts and truth != NONE:
                 raise ValueError(f"stream '{stream['id']}' has no truth that is a stored context "
-                                 f"(it says {truth!r}; stored: {', '.join(library)})")
+                                 f"(it says {truth!r}; stored: {', '.join(library)}; or {NONE!r} for a stranger)")
             rows.append(({n: sc for n, sc in stream["scores"]}, truth))
     if len(rows) < min_streams:
         raise ValueError(f"calibration needs at least {min_streams} labelled streams (got {len(rows)})")
-    classes = sorted({t for _, t in rows})
+    classes = sorted({t for _, t in rows if t != NONE})
+    if not classes:
+        raise ValueError("calibration needs streams of at least one stored context, not only strangers")
+    strangers = sum(t == NONE for _, t in rows)
     offsets = {}
     for c in library:
         per_class = [mean(sc[c] - mean(sc.values()) for sc, t in rows if t == k) for k in classes]
@@ -405,22 +413,25 @@ def calibrate(session, job_files, target=0.9, min_called=5, min_streams=20, card
 
     def call(sc, truth, use):
         ranked = sorted(((v - (offsets[n] if use else 0.0), n) for n, v in sc.items()), reverse=True)
-        return ranked[0][0] - ranked[1][0], ranked[0][1] == truth
+        return ranked[0][0] - ranked[1][0], ranked[0][1] == truth, truth
 
     raw = [call(sc, t, False) for sc, t in rows]
     adjusted = sorted((call(sc, t, True) for sc, t in rows), key=lambda r: -r[0])
     margin, right = None, 0
-    for i, (lead, ok) in enumerate(adjusted):
+    for i, (lead, ok, _) in enumerate(adjusted):
         right += ok
-        if i + 1 >= min_called and right / (i + 1) >= target:
+        tied = i + 1 < len(adjusted) and adjusted[i + 1][0] == lead       # a margin takes in every stream at that lead
+        if not tied and i + 1 >= min_called and right / (i + 1) >= target:
             margin = lead
-    called = [ok for lead, ok in adjusted if margin is not None and lead >= margin]
+    called = [(ok, t) for lead, ok, t in adjusted if margin is not None and lead >= margin]
     session.calibration = {"offsets": {c: round(o, 3) for c, o in offsets.items()},
                            "margin": None if margin is None else round(margin, 2),
                            "target": target, "streams": len(rows)}
+    known = len(rows) - strangers
     return {"streams": len(rows), "classes": classes,
-            "accuracy_raw": sum(ok for _, ok in raw) / len(rows),
-            "accuracy_adjusted": sum(ok for _, ok in adjusted) / len(rows),
+            "accuracy_raw": sum(ok for ok, t in ((o, t) for _, o, t in raw) if t != NONE) / known,
+            "accuracy_adjusted": sum(ok for _, ok, t in adjusted if t != NONE) / known,
             "margin": session.calibration["margin"], "target": target,
-            "called": len(called), "right": sum(called),
+            "called": len(called), "right": sum(ok for ok, _ in called),
+            "strangers": strangers, "strangers_called": sum(t == NONE for _, t in called),
             "offsets": session.calibration["offsets"]}

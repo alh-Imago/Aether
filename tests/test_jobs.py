@@ -181,6 +181,21 @@ class CalibrationTests(unittest.TestCase):
         for name, off in offsets.items():
             self.assertAlmostEqual(calibrated[name], plain[name] - off, places=1)
 
+    def test_strangers_make_the_margin_hold_back(self):
+        s = self.library()
+        known = self.labelled("a", ["door", "key"], 12) + self.labelled("b", ["key", "door"], 12)
+        alien = self.labelled("none", ["door", "key"], 12)           # looks exactly like "a" but belongs to no context
+        j = {"format": "aether-job", "version": 1, "id": "c", "context": "a", "streams": known + alien}
+        report = jobs.calibrate(s, [j], target=0.9)
+        self.assertEqual((report["strangers"], report["classes"]), (12, ["a", "b"]))
+        self.assertEqual(report["accuracy_adjusted"], 1.0)         # of the 24 that belong to a context
+        # strangers that look just like "a" get the same lead as "a", and a margin takes in every stream at its lead,
+        # so no margin reaches the target and nothing is called (before the tie fix it called all 36, 12 wrongly)
+        self.assertIsNone(report["margin"])
+        self.assertEqual((report["called"], report["strangers_called"]), (0, 0))
+        with self.assertRaises(ValueError):
+            jobs.calibrate(s, [{**j, "streams": alien}], target=0.9)
+
     def test_contexts_that_cannot_be_told_apart_call_no_clear_best(self):
         s = session()
         jobs.import_context(s, context(web=[["door", "key", 5, 3]]))       # the same web as "a"
