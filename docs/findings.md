@@ -726,3 +726,13 @@ Study: `python3 -m examples.stall_causes`: 300 random 4x4 grids per row, 40 valu
   unclogged cells because arrivals were still being taken.)
 - Implication: a give-up has to count something that still moves while the cell is stuck: the
   attempts to deliver (each tick a value waits), or arrivals offered, not arrivals taken.
+
+## 2026-12-09, in/out count and a watchdog as stall detection (simulator, stalled-array step 2)
+
+Study: `python3 -m examples.watchdog` (watchers only, nothing in the grid changes). Idea from Alan: a simple in/out count plus a watchdog timer, like the sentinel system in UniCell, as the start of error detection.
+
+- **Watchdog on a held value works.** A cell is flagged when a value has been held waiting to get in and the cell has taken no arrival for W ticks. On 300 random grids (depth 4, 40 values at once, run on after the stall so the rest of the array keeps working) it caught every grid that ended with values stuck (211 of 211) with 0 false alarms at W=2, 5 or 10, and the first flag came W ticks after the start of the quiet period. It also catches a stalled part while the rest still runs, which a whole-grid deadlock flag cannot.
+- **W has to be longer than a legitimate wait.** W=1 raises false alarms (a value held for one tick is normal when a partner is a moment late: 51 of 89 healthy grids at depth 4, 144 of 298 at depth 8). With the feed slowed to one value every 3 ticks, W=2 gave 0 to 2 false alarms in 300 and W=5 the same, so a few legitimate waits are longer than 5 ticks. W should be set per cell like expiry, and counted in passage of data or clock; it is a setting, not a constant.
+- **The in/out count is an orphan detector, not a stall detector.** Flagging a cell when one side holds C or more values with no partner side fired on every stuck grid but also on 76 to 89 of the 89 healthy ones (values left unmatched at the end of a run are normal for these random rules). Use it as a report ("unmatched values at cell X side Y, count n") when a run settles, and as an early hint, not as the alarm. Combined with a held value on the same cell it names the root: cell, side, how many queued.
+- **Names the cell.** The watchdog flag carries the cell and the held side, so the host can show where the stall is, and a later give-up (drop and count the oldest held value) can be triggered from the same counter.
+- For the card: the sender already holds out_valid while in_ready is low, so the watchdog is one small counter per cell input side that counts clocks while out_valid and not in_ready, reset on any accepted arrival, flag on reaching W. Not built; the sentinel design in UniCell should be looked at first so Aether reuses it rather than inventing another.
