@@ -95,7 +95,8 @@ def parser():
         ("--size", {"type": int, "default": 200}),
         ("--window", {"type": int, "default": 1}), ("--min-count", {"type": int, "default": 2}),
         ("--concepts", {"action": "store_true"}), ("--own", {"type": int, "default": 100}),
-        ("--clusters", {"type": int, "default": 98}), ("--vocab", {"type": int, "default": 4000}))
+        ("--clusters", {"type": int, "default": 98}), ("--vocab", {"type": int, "default": 4000}),
+        ("--vectors", {"default": None}))
     add("related", ("tokens", {"nargs": "+"}), ("--context", {"default": None}), ("--top", {"type": int, "default": 8}))
     add("job", ("file", S), ("--out", {"default": None}))
     add("holdout", ("text", S), ("--truth", {"required": True}), ("--out", {"required": True}),
@@ -263,7 +264,9 @@ def run_command(session, words, out=print, env=None):
                 table = _read_json(a.table)
                 shared = {n: int(v) for n, v in table["names"]}
                 aliases, other = table.get("aliases"), table.get("other")
-            concepts = {"own": a.own, "clusters": a.clusters, "vocab": a.vocab} if a.concepts else None
+            concepts = {"own": a.own, "clusters": a.clusters, "vocab": a.vocab} if (a.concepts or a.vectors) else None
+            if a.vectors:
+                concepts["vectors"] = ingest.load_vectors(a.vectors)
             if concepts and shared:
                 raise ValueError("--concepts builds its own table; it cannot be combined with --table")
             data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count, shared, concepts,

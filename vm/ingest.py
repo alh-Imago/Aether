@@ -27,14 +27,14 @@ def table_text(names):
     return "\n".join(f"{name} = {number}" for name, number in sorted(names.items(), key=lambda kv: kv[1]))
 
 
-def web_from(tokens, names, window=1, min_count=2):
+def web_from(tokens, names, window=1, min_count=2, allow_same=False):
     if window < 1:
         raise ValueError("window must be at least 1")
     seen = Counter()
     kept = [t for t in tokens if t in names]
     for i, a in enumerate(kept):
         for b in kept[i + 1:i + 1 + window]:
-            if a != b:
+            if a != b or allow_same:
                 seen[(a, b)] += 1
     web = {}
     for (a, b), n in seen.items():
@@ -53,17 +53,99 @@ def words(text):
     return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
 
 
-def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterations=12, seed=0):
+def load_vectors(path, words=None):
+    """Read word vectors from a text file: one word per line followed by its numbers (GloVe, or word2vec's text
+    form with its "count dim" first line); a .gz file is read as it is. With `words` only those are kept (the
+    files hold hundreds of thousands). Returns {word: [floats]}."""
+    import gzip
+    opener = gzip.open if str(path).endswith(".gz") else open
+    out, width = {}, None
+    with opener(path, "rt", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.rstrip().split(" ")
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                continue                                   # word2vec's header
+            word = parts[0].lower()
+            if (words is not None and word not in words) or word in out:
+                continue
+            try:
+                vec = [float(x) for x in parts[1:]]
+            except ValueError:
+                continue
+            if width is None:
+                width = len(vec)
+            if len(vec) == width:
+                out[word] = vec
+    if not out:
+        raise ValueError(f"no word vectors found in {path}")
+    return out
+
+
+def _kmeans(points, width, k, iterations, seed):
+    """Cluster unit-length sparse points ({word: [(index, value)]}) into k groups by cosine, k-means with the
+    first k picks from a seeded sample. Uses numpy when it is installed (the same steps, much faster), else
+    plain Python. Returns {word: cluster number}."""
+    from math import sqrt
+    from random import Random
+    words = list(points)
+    k = min(k, len(words))
+    pick = Random(seed).sample(words, k)
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is not None:
+        X = np.zeros((len(words), width), dtype=np.float64)
+        for r, w in enumerate(words):
+            for key, v in points[w]:
+                X[r, key] = v
+        at = {w: r for r, w in enumerate(words)}
+        C = X[[at[w] for w in pick]].copy()
+        lab = None
+        for _ in range(iterations):
+            lab = (X @ C.T).argmax(axis=1)
+            for j in range(k):
+                member = X[lab == j]
+                if len(member):
+                    total = member.sum(axis=0)
+                    norm = float(np.sqrt((total * total).sum()))
+                    if norm:
+                        C[j] = total / norm
+        return {w: int(lab[r]) for r, w in enumerate(words)}
+    centre = []
+    for w in pick:
+        c = [0.0] * width
+        for key, v in points[w]:
+            c[key] = v
+        centre.append(c)
+    label = {}
+    for _ in range(iterations):
+        label = {w: max(range(k), key=lambda j: sum(v * centre[j][key] for key, v in points[w])) for w in words}
+        sums = [[0.0] * width for _ in range(k)]
+        size = [0] * k
+        for w, j in label.items():
+            size[j] += 1
+            for key, v in points[w]:
+                sums[j][key] += v
+        for j in range(k):
+            norm = sqrt(sum(v * v for v in sums[j]))
+            if size[j] and norm:
+                centre[j] = [v / norm for v in sums[j]]
+    return label
+
+
+def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterations=12, seed=0, vectors=None):
     """Map a whole vocabulary onto at most 255 concepts (the table is 8 bits).
 
     The `own` commonest words are concepts of their own. The next words, down to the `vocab` commonest, are
-    grouped into `clusters` concepts by what stands just before and just after them (the `context` commonest
-    words as landmarks; k-means on the square roots of the counts, cosine). Every other word, and any word
-    with no landmark beside it, goes to one catch-all concept "~other". A cluster is named "~" and its
-    commonest word. Returns (names {concept: number}, aliases {word: concept}, other concept).
+    grouped into `clusters` concepts. Without `vectors` the grouping is by what stands just before and just
+    after a word (the `context` commonest words as landmarks, square roots of the counts, cosine). With
+    `vectors` ({word: [floats]}, from load_vectors, or an LLM's own token embeddings) it is by those vectors,
+    so words that mean alike share a concept; a word with no vector goes to the catch-all. Every other word,
+    and any word with no landmark beside it, goes to one catch-all concept "~other". A cluster is named "~"
+    and its commonest word. Returns (names {concept: number}, aliases {word: concept}, other concept).
     Words that are concepts themselves are not in aliases."""
     from math import sqrt
-    from random import Random
     if own < 0 or clusters < 0 or own + clusters + 1 > 255:
         raise ValueError("own words, clusters and the catch-all concept must fit 255 numbers")
     count = Counter(tokens)
@@ -72,49 +154,37 @@ def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterati
     concepts = set(own_words)
     aliases = {}
     if rest and clusters:
-        landmark = {w: i for i, w in enumerate(common[:context])}
-        width = 2 * context
-        vec = {w: Counter() for w in rest}
-        for p, q in zip(tokens, tokens[1:]):
-            if p in vec and q in landmark:
-                vec[p][context + landmark[q]] += 1        # q follows p
-            if q in vec and p in landmark:
-                vec[q][landmark[p]] += 1                  # p precedes q
         points = {}
-        for w, c in vec.items():
-            if c:
-                root = {k: sqrt(v) for k, v in c.items()}
-                norm = sqrt(sum(v * v for v in root.values()))
-                points[w] = [(k, v / norm) for k, v in root.items()]
+        if vectors is None:
+            landmark = {w: i for i, w in enumerate(common[:context])}
+            width = 2 * context
+            vec = {w: Counter() for w in rest}
+            for p, q in zip(tokens, tokens[1:]):
+                if p in vec and q in landmark:
+                    vec[p][context + landmark[q]] += 1        # q follows p
+                if q in vec and p in landmark:
+                    vec[q][landmark[p]] += 1                  # p precedes q
+            for w, c in vec.items():
+                if c:
+                    root = {k: sqrt(v) for k, v in c.items()}
+                    norm = sqrt(sum(v * v for v in root.values()))
+                    points[w] = [(k, v / norm) for k, v in root.items()]
+        else:
+            width = len(next(iter(vectors.values())))
+            for w in rest:
+                v = vectors.get(w)
+                norm = sqrt(sum(x * x for x in v)) if v else 0.0
+                if norm:
+                    points[w] = [(i, x / norm) for i, x in enumerate(v)]
         words = [w for w in rest if w in points]
-        k = min(clusters, len(words))
-        rng = Random(seed)
-        centre = []
-        for w in rng.sample(words, k):
-            c = [0.0] * width
-            for key, v in points[w]:
-                c[key] = v
-            centre.append(c)
-        label = {}
-        for _ in range(iterations):
-            label = {w: max(range(k), key=lambda j: sum(v * centre[j][key] for key, v in points[w]))
-                     for w in words}
-            sums = [[0.0] * width for _ in range(k)]
-            size = [0] * k
-            for w, j in label.items():
-                size[j] += 1
-                for key, v in points[w]:
-                    sums[j][key] += v
-            for j in range(k):
-                norm = sqrt(sum(v * v for v in sums[j]))
-                if size[j] and norm:
-                    centre[j] = [v / norm for v in sums[j]]
-        head = {}
-        for w in words:                                    # `words` is in order of commonness
-            head.setdefault(label[w], w)
-        for w in words:
-            aliases[w] = "~" + head[label[w]]
-        concepts |= set(aliases.values())
+        if words:
+            label = _kmeans(points, width, clusters, iterations, seed)
+            head = {}
+            for w in words:                                    # `words` is in order of commonness
+                head.setdefault(label[w], w)
+            for w in words:
+                aliases[w] = "~" + head[label[w]]
+            concepts |= set(aliases.values())
     other = "~other"                  # always: a token never seen in the text still has somewhere to go
     concepts.add(other)
     names = {c: i + 1 for i, c in enumerate(sorted(concepts))}

@@ -46,3 +46,21 @@ class ContextFileFromTextTests(unittest.TestCase):
         snap = jobs.check_context(data)
         self.assertTrue(snap["names"] and snap["web"])
         self.assertIn("door's", [n for n, _ in snap["names"]])
+
+
+class VectorConceptTests(unittest.TestCase):
+    def test_vectors_group_alike_words_and_missing_go_to_other(self):
+        import os, tempfile
+        from vm.ingest import concepts_from, load_vectors
+        toks = ("the a " * 40 + "cat dog cat dog car bus car bus zzz ").split() * 3
+        path = os.path.join(tempfile.mkdtemp(), "v.txt")
+        with open(path, "w") as f:
+            f.write("4 2\nthe 1 0\na 1 0.1\ncat 0 1\ndog 0.1 1\ncar -1 0\nbus -1 0.1\n")
+        v = load_vectors(path)
+        grouped = 0
+        for seed in range(10):         # k-means starts from a random pick, so not every start separates them
+            names, aliases, other = concepts_from(toks, own=2, clusters=2, vectors=v, iterations=8, seed=seed)
+            self.assertNotIn("zzz", aliases)           # no vector: left for the catch-all
+            if aliases["cat"] == aliases["dog"] and aliases["car"] == aliases["bus"] != aliases["cat"]:
+                grouped += 1
+        self.assertGreaterEqual(grouped, 4)
