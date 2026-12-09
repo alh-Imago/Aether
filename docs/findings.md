@@ -952,3 +952,24 @@ words, 896 numbers, file kept on branch `vectors`). Same six-book calibrated CLI
   GloVe is; meaning is built in later layers. Next to try: vectors from a deeper layer (average hidden states of each word in
   context), or a purpose-made sentence/word embedding model, before drawing a conclusion about "LLM embeddings".
 - One model, one run, one seed: treat as a first look.
+
+### In-context vectors from Qwen2.5-0.5B middle layers (9 Dec 2026)
+`examples/dump_contextual.py`: each word's hidden state in sentences (200,000 pieces run, up to 8 occurrences per
+word), layers 6/12/18, centred, scaled, PCA to 128. 8,803 of 12,865 words got a vector (the rest fall to the
+catch-all). Same six-book calibrated test, 360 test streams:
+
+| table | 200 words: top right | clear best called / right | 60 words: top right | clear best called / right |
+|---|---|---|---|---|
+| GloVe 100d | 247 (69%) | 193 / 160 (83%) | 176 (49%) | 82 / 59 (72%) |
+| Qwen layer 18 | 237 (66%) | 71 / 62 (87%) | 181 (50%) | 42 / 30 (71%) |
+| Qwen layer 6 | 228 (63%) | 150 / 119 (79%) | 185 (51%) | 51 / 38 (75%) |
+| Qwen layer 12 | 225 (63%) | 91 / 80 (88%) | 176 (49%) | 42 / 32 (76%) |
+| Qwen input table | 225 (63%) | 199 / 142 (71%) | 190 (53%) | 28 / 23 (82%) |
+| neighbour clusters | 224 (62%) | 116 / 86 (74%) | 178 (49%) | 19 / 12 |
+
+- Middle-layer vectors are no better than the plain input table and still below GloVe at 200 words (best 66% against 69%);
+  differences between layers (225-237) are within what one run of 360 streams can show.
+- Clear-best calls are more precise (87-88% right) but far fewer at layers 12 and 18.
+- Not tried: a larger model, more text through the model, a purpose-made embedding model, and getting a vector for
+  every word (a third are missing). Conclusion so far: word vectors from GloVe help on topic tasks; this small
+  model's vectors are only roughly as good as neighbour clusters.
