@@ -17,7 +17,7 @@ from vm.session import Session
 PAGE = Path(__file__).with_name("index.html")
 
 
-def make_server(port=8765, session=None):
+def make_server(port=8765, session=None, card=None):
     session = session or Session()
     lock = threading.Lock()
 
@@ -65,9 +65,10 @@ def make_server(port=8765, session=None):
                     raise ValueError("request too large")
                 body = json.loads(self.rfile.read(length) or b"{}")
                 with lock:
-                    note = act(session, self.path, body)
+                    note = act(session, self.path, body, card)
                     self.reply(200, {"state": session.state(), "note": note if isinstance(note, str) else None,
-                                     "result": None if isinstance(note, str) else note})
+                                     "result": None if isinstance(note, str) else note,
+                                     "target": "card" if card else "sim"})
             except (ValueError, KeyError, TypeError) as err:
                 self.reply(400, {"error": str(err)})
 

@@ -6,8 +6,46 @@ from vm.examples import EXAMPLES
 from vm.session import Session
 
 
-def act(session, path, body):
-    """Apply one request. Returns an optional note for the user."""
+RULES_CHANGE = {"/rule", "/delete", "/copy", "/clear", "/resize", "/load", "/example", "/forget"}
+CARD_OWN = {"/step", "/run", "/reset", "/watchdog", "/clearerrors"}
+
+
+def act(session, path, body, card=None):
+    """Apply one request, on the simulator or, with a vm.card.Card, on the card. Returns a note or a result.
+
+    With a card the Session still holds the rules, names and web. Changing rules marks the card as needing
+    them again (they are sent at the next run); step, run, reset, watchdog and clearerrors go to the board.
+    """
+    if card is not None and path in CARD_OWN:
+        return _on_card(session, path, body, card)
+    result = _act(session, path, body)
+    if card is not None and path in RULES_CHANGE:
+        card.stale = True
+    return result
+
+
+def _on_card(session, path, body, card):
+    if path == "/step":
+        return card.run(session, limit=1)
+    if path == "/run":
+        return card.run(session)
+    if path == "/reset":
+        session.reset()
+        card.reset()
+    elif path == "/watchdog":
+        if body.get("x") not in (None, ""):
+            raise ValueError("the card has one watchdog for all its cells, not one per cell")
+        ticks = body.get("ticks")
+        card.watchdog(int(ticks))     # checked first: the card takes 0 (off) to 3 laps
+        session.set_watchdog(ticks)
+    elif path == "/clearerrors":
+        session.clear_errors()
+        card.clear_flags()
+    return None
+
+
+def _act(session, path, body):
+    """Apply one request to the simulator. Returns an optional note for the user."""
     if path == "/rule":
         removed = session.set_rule(body["cell"], body["scope"], body["rule"])
         if removed:

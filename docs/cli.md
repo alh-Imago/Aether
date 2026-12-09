@@ -19,3 +19,26 @@
 - `call /path '{json}'` reaches any command in `vm/commands.py` that has no friendly form yet.
 - Errors print `error: ...` and give exit status 1, so scripts can tell.
 - Not yet: the card. The board commands (`host/aether_host.py`) are not on this command line.
+
+## The card
+
+The same commands go to the card when it is the target. The Session keeps the rules, names, web and
+contexts; the card follows it (`vm/card.py`).
+
+    python3 -m vm.cli card connect [PORT] + example "learning link" + send N1=9,9,9 W1=4,4,4 + run + show outputs links
+    python3 -m vm.cli card connect + target sim      back to the simulator, card stays connected
+    python3 -m vm.cli card connect + card check      run what is queued in the simulator, then the card, compare
+
+- `card connect [PORT]` finds the Tang by its USB name if no port is given, checks it is the pair board, and
+  makes the card the target. `target sim` / `target card` switch; `card disconnect` lets go.
+- Rules are sent to the card at the next run after they changed (the page and CLI both just edit the Session).
+- `send`, `step` (one value), `run`, `reset`, `watchdog`, `clearerrors` go to the board; outputs come back into
+  `show outputs`, learned links into `show links`, watchdog flags into `show errors` (E1, cell only).
+- The board takes values one at a time, each after the grid is quiet (as `host/pairs.py` does), so a run on
+  the card is not tick-for-tick the simulator's; `card check` shows whether outputs and links still agree.
+- `watchdog N` on the card is 0 (off) to 3 scanner laps, one setting for all cells, and needs the board built
+  with `WATCH=1 fpga/build_tang.sh pair`. `card connect --shift N` sets how often the scanner visits.
+- Names, the web, matching and jobs stay on the computer: the board works on numbers and has no command to
+  write link state. `serve` with the card as target makes the page drive the card too.
+- Checked against a stand-in that speaks the board's serial protocol (`tests/fake_board.py`), not against a real
+  card yet. The board's own logic is covered by the RTL tests.

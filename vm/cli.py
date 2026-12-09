@@ -96,6 +96,9 @@ def parser():
     add("job", ("file", S), ("--out", {"default": None}))
     add("show", ("sections", {"nargs": "*"}))
     add("call", ("path", S), ("body", {"nargs": "?", "default": "{}"}))
+    add("target", ("where", {"choices": ["sim", "card"]}))
+    add("card", ("action", {"choices": ["connect", "disconnect", "status", "load", "links", "flags", "check"]}),
+        ("port", {"nargs": "?"}), ("--shift", {"type": int, "default": 10}))
     add("shell")
     add("serve", ("--port", {"type": int, "default": 8765}), ("--no-browser", {"action": "store_true"}))
     return ap
@@ -134,6 +137,9 @@ def show(session, section):
         return "\n".join(f"{'*' if m['active'] else ' '} {m['name']:<14} {m['links']:>5} links  "
                          f"{m['shared']} of {s['live_map']} live pairs known  score {m['score']}"
                          f"{'  best' if m['best'] else ''}" for m in rows) or "(nothing stored)"
+    if section == "links":
+        from host.pairs import show_links
+        return show_links(session.grid.links) or "(no links learned)"
     if section == "errors":
         names = {1: "held", 2: "orphan"}
         return "\n".join(f"tick {t}: E{c} {names.get(c, '')} cell {x},{y} {d}"
@@ -150,9 +156,16 @@ def show(session, section):
                      "or any key of the state")
 
 
-def run_command(session, words, out=print, as_json=False):
-    """Run one command (a list of words). Returns False to leave a shell."""
+def run_command(session, words, out=print, env=None):
+    """Run one command (a list of words). `env` holds the card, if one is connected, and whether commands go
+    to it; it is shared by the commands of one run or shell. Returns False to leave a shell."""
+    env = {} if env is None else env
     a = parser().parse_args(words)
+    card = env.get("card") if env.get("use") else None
+
+    def do(path, body):
+        return act(session, path, body, card)
+
     c = a.cmd
     if c is None:
         raise ValueError("no command: try `commands`")
@@ -164,14 +177,14 @@ def run_command(session, words, out=print, as_json=False):
     elif c == "example":
         if a.name not in EXAMPLES:
             raise ValueError(f"no example '{a.name}': try `examples`")
-        note = act(session, "/example", {"name": a.name})
+        note = do("/example", {"name": a.name})
     elif c == "open":
-        note = act(session, "/load", {"setup": _read_json(a.file)})
+        note = do("/load", {"setup": _read_json(a.file)})
     elif c == "save":
         _write_json(a.file, session.save())
         out(f"saved {a.file}")
     elif c == "new":
-        note = act(session, "/resize", {"width": a.width, "height": a.height, "mode": a.mode or session.grid.mode,
+        note = do("/resize", {"width": a.width, "height": a.height, "mode": a.mode or session.grid.mode,
                                         "depth": a.depth, "expire": a.expire, "full": a.full})
     elif c == "rule":
         outs = a.out.strip().lower()
@@ -180,13 +193,13 @@ def run_command(session, words, out=print, as_json=False):
                 "out": "opposite" if outs == "opposite" else [x for x in outs.upper().replace(",", "")],
                 "store": a.store, "mark": a.mark, "swap": a.swap, "turn": a.turn, "link": a.link,
                 "fade": a.fade}
-        note = act(session, "/rule", {"cell": [a.x, a.y], "scope": a.scope, "rule": rule})
+        note = do("/rule", {"cell": [a.x, a.y], "scope": a.scope, "rule": rule})
     elif c == "delete":
-        note = act(session, "/delete", {"cell": [a.x, a.y], "scope": a.scope, "port": a.port, "history": a.history})
+        note = do("/delete", {"cell": [a.x, a.y], "scope": a.scope, "port": a.port, "history": a.history})
     elif c == "copy":
-        note = act(session, "/copy", {"cell": [a.x, a.y], "scope": a.scope})
+        note = do("/copy", {"cell": [a.x, a.y], "scope": a.scope})
     elif c == "clear":
-        note = act(session, "/clear", {})
+        note = do("/clear", {})
     elif c == "send":
         inputs = {}
         for item in a.items:
@@ -194,12 +207,12 @@ def run_command(session, words, out=print, as_json=False):
             if not eq or not _csv(values):
                 raise ValueError(f"'{item}': write it as EDGE=value,value (for example W2=4,5)")
             inputs.setdefault(edge, []).extend(_csv(values))
-        note = act(session, "/send", {"inputs": inputs})
+        note = do("/send", {"inputs": inputs})
     elif c == "step":
         for _ in range(max(1, a.count)):
-            act(session, "/step", {})
+            do("/step", {})
     elif c in ("run", "reset", "forget", "best", "clearmap", "commit", "clearerrors"):
-        note = act(session, "/" + c, {})
+        note = do("/" + c, {})
         if c == "run" and note is None:
             out(show(session, "status"))
     elif c == "match":
@@ -208,27 +221,27 @@ def run_command(session, words, out=print, as_json=False):
         if (a.text is None) == (a.file is None):
             raise ValueError("give the table as --text 'door = 9, key = 4' or --file table.txt")
         text = a.text if a.text is not None else open(a.file, encoding="utf-8").read()
-        note = act(session, "/context", {"table": text})
+        note = do("/context", {"table": text})
     elif c == "webrules":
-        note = act(session, "/webrules", {
+        note = do("/webrules", {
             "fade": session.web_fade if a.fade is None else a.fade,
             "seed": session.seed_cap if a.seed is None else a.seed,
             "commit": a.commit, "pair_steer": None if a.steer is None else a.steer == "on"})
     elif c in ("store", "switch", "drop"):
-        note = act(session, {"store": "/store", "switch": "/switch", "drop": "/dropcontext"}[c], {"name": a.name})
+        note = do({"store": "/store", "switch": "/switch", "drop": "/dropcontext"}[c], {"name": a.name})
     elif c == "watchdog":
-        note = act(session, "/watchdog", {"ticks": a.ticks, "x": a.x, "y": a.y})
+        note = do("/watchdog", {"ticks": a.ticks, "x": a.x, "y": a.y})
     elif c == "cellexpire":
-        note = act(session, "/cellexpire", {"x": a.x, "y": a.y, "expire": a.expire})
+        note = do("/cellexpire", {"x": a.x, "y": a.y, "expire": a.expire})
     elif c == "exportcontext":
-        data = act(session, "/exportcontext", {"name": a.name})
+        data = do("/exportcontext", {"name": a.name})
         if a.out:
             _write_json(a.out, data)
             out(f"saved {a.out}: {len(data['names'])} names, {len(data['web'])} links")
         else:
             out(json.dumps(data, indent=1))
     elif c == "importcontext":
-        note = act(session, "/importcontext", {"context": _read_json(a.file), "name": a.name, "replace": a.replace})
+        note = do("/importcontext", {"context": _read_json(a.file), "name": a.name, "replace": a.replace})
     elif c == "ingest":
         with open(a.text, encoding="utf-8", errors="replace") as f:
             data = ingest.context_from(ingest.words(f.read()), a.name, a.size, a.window, a.min_count)
@@ -236,9 +249,9 @@ def run_command(session, words, out=print, as_json=False):
             _write_json(a.out, data)
             out(f"saved {a.out}: {len(data['names'])} names, {len(data['web'])} links")
         if a.store or not a.out:
-            note = act(session, "/importcontext", {"context": data, "replace": True})
+            note = do("/importcontext", {"context": data, "replace": True})
     elif c == "job":
-        reply = act(session, "/job", {"job": _read_json(a.file)})
+        reply = do("/job", {"job": _read_json(a.file)})
         if a.out:
             _write_json(a.out, reply)
             right = sum(1 for s in reply["streams"] if s["finished"] and not s["stalled"])
@@ -249,18 +262,26 @@ def run_command(session, words, out=print, as_json=False):
         for section in a.sections or ["status"]:
             out(show(session, section))
     elif c == "call":
-        result = act(session, a.path, json.loads(a.body))
+        result = do(a.path, json.loads(a.body))
         note = result if isinstance(result, str) else None
         if isinstance(result, dict):
             out(json.dumps(result, indent=1))
+    elif c == "target":
+        if a.where == "card" and env.get("card") is None:
+            raise ValueError("no card connected: `card connect [PORT]` first")
+        env["use"] = a.where == "card"
+        out(f"commands now go to the {'card' if env['use'] else 'simulator'}")
+    elif c == "card":
+        card_command(session, a, out, env)
     elif c == "shell":
-        return shell(session, out)
+        return shell(session, out, env)
     elif c == "serve":
         from vm.server import make_server
         import webbrowser
-        server = make_server(a.port, session)
+        server = make_server(a.port, session, card)
         address = f"http://127.0.0.1:{server.server_address[1]}/"
-        out(f"Aether front end at {address} on this same Session   (Ctrl-C to stop)")
+        out(f"Aether front end at {address} on this same Session, "
+            f"commands go to the {'card' if card else 'simulator'}   (Ctrl-C to stop)")
         if not a.no_browser:
             webbrowser.open(address)
         try:
@@ -272,7 +293,62 @@ def run_command(session, words, out=print, as_json=False):
     return True
 
 
-def shell(session, out=print):
+def card_command(session, a, out, env):
+    from vm.card import Card
+    from host.pairs import show_links
+    card = env.get("card")
+    if a.action == "connect":
+        env["card"] = card = Card.open(a.port, shift=a.shift)
+        env["use"] = True
+        out(f"connected: {card.status(session)}; commands now go to the card")
+        return
+    if card is None:
+        raise ValueError("no card connected: `card connect [PORT]` first")
+    if a.action == "disconnect":
+        env["card"], env["use"] = None, False
+        out("card released; commands go to the simulator")
+    elif a.action == "status":
+        out(card.status(session))
+    elif a.action == "load":
+        card.load(session)
+        out("rules sent to the card")
+    elif a.action == "links":
+        out(show_links(session.grid.links) or "(no links learned)")
+    elif a.action == "flags":
+        cells = card.flags()
+        out("flagged cells: " + " ".join(f"{x},{y}" for x, y in cells) if cells else "(no flags)")
+    elif a.action == "check":
+        out(check_card(session, card))
+
+
+def check_card(session, card):
+    """Run what is queued on a copy in the simulator and then on the card, and compare outputs and links."""
+    import copy
+    from host.pairs import linked_entries
+    sim = copy.deepcopy(session)
+    sim.grid.links = {}
+    sim.reset()
+    sends = [(n, v) for n in session.edge_names() for v in session.queues.get(n, [])]
+    if not sends:
+        raise ValueError("nothing queued: `send` some values first")
+    for n in sorted({n for n, _ in sends}):
+        sim.queues.pop(n, None)
+    sim.outputs = {}
+    for n, v in sends:                       # one at a time, as the card does
+        sim.queue(n, [v])
+        if not sim.run():
+            raise ValueError("these rules loop for ever in the simulator")
+    expected = {n: [v for _, v in w] for n, w in sim.outputs.items()}
+    session.outputs = {}
+    card.stale = True                        # a clean start: rules sent again, links fresh
+    note = card.run(session)
+    got = {n: [v for _, v in w] for n, w in session.outputs.items()}
+    same = got == expected and (note is not None or session.grid.links == sim.grid.links)
+    lines = [f"card:      {got}  links {session.grid.links}", f"simulator: {expected}  links {sim.grid.links}"]
+    return "\n".join(lines + [note or "", "SAME" if same and not note else "DIFFERENT"]).strip()
+
+
+def shell(session, out=print, env=None):
     out("aether shell: `commands` lists them, `quit` leaves. Commands joined by + run in turn.")
     while True:
         try:
@@ -283,7 +359,7 @@ def shell(session, out=print):
             return True
         try:
             for part in _split(shlex.split(line)):
-                run_command(session, part, out)
+                run_command(session, part, out, env)
         except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as err:
             out(f"error: {err}")
 
@@ -306,10 +382,10 @@ def main(argv=None):
     if not args.rest:
         ap.print_help()
         return 0
-    status = 0
+    status, env = 0, {}
     try:
         for part in _split(args.rest):
-            run_command(session, part)
+            run_command(session, part, env=env)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as err:
         print(f"error: {err}", file=sys.stderr)
         status = 1

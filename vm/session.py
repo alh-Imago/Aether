@@ -515,8 +515,10 @@ class Session:
             problems.append("the board build is 4 x 4")
         if self.grid.expire or self.grid.cell_expire:
             problems.append("the board does not expire waiting values yet")
-        if self.grid.watchdog or self.grid.cell_watchdog:
-            problems.append("the board has no watchdog yet (the simulator flags held cells as errors)")
+        if self.grid.cell_watchdog:
+            problems.append("the board has one watchdog for all cells, not one per cell")
+        if self.grid.watchdog > 3:
+            problems.append("the board's watchdog is 0 (off) to 3 scanner laps (and needs the build with WATCH=1)")
         for cell, table in sorted(self.grid.rules.items()):
             try:
                 pair_config(table)

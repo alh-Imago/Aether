@@ -1,0 +1,138 @@
+"""The card as a target for the same commands as the simulator.
+
+A Card wraps a link to the pair board (host.aether_host.SerialLink, or anything with write() and read()).
+The Session stays the one place for rules, names, web and contexts; the Card follows it:
+
+    rules      sent to the board whenever they have changed since the last run (stale), as one load
+    send/run   each queued value goes in as a packet, the board settles, the next goes in (as host/pairs.py)
+    outputs    come back into session.outputs, so `show outputs` and the page read them as always
+    links      read back from the board after a run into session.grid.links
+    watchdog   the board's own one (D limit shift): one setting for all cells, `limit` scanner laps (0 = off,
+               1..3) and one visit per 2**shift clocks; flags are read with F and shown as E1 errors
+    clear      X forgets the flags
+
+What the card does not do: it works on numbers. The names table, the web, the matcher and the jobs stay on
+the host, because the board has nothing to hold them (and no command to write link state). Values with a
+name are turned into numbers before they are sent, exactly as for the simulator.
+"""
+import time
+
+from host.aether_host import SerialLink, edge_to_cell, find_port, load_frames, packet_frame, pair_config
+from host.pairs import H, W, identify, linked_entries, read_links
+from sim.grid import E_HELD
+
+OUT_KEPT = 50
+
+
+class Card:
+    def __init__(self, link, shift=10):
+        self.link = link
+        self.stale = True          # the board has not been given the Session's rules yet
+        self.shift = shift         # watchdog: one scanner visit per 2**shift clocks
+        self.limit = 0
+        self.count = 0             # outputs seen, used as their "tick" (the card has no tick to read)
+        identify(link)
+
+    @classmethod
+    def open(cls, port=None, **kw):
+        port = port or find_port()
+        if not port:
+            raise ValueError("Tang serial port not found (or more than one): give the port, e.g. /dev/ttyUSB2")
+        return cls(SerialLink(port), **kw)
+
+    # ---- rules ------------------------------------------------------------------------------
+    def load(self, session):
+        problems = session.board_check()
+        if problems:
+            raise ValueError("this setup cannot go on the card: " + "; ".join(problems))
+        if (session.grid.width, session.grid.height) != (W, H):
+            raise ValueError(f"the card is {W} x {H}: set the grid to match")
+        self.link.write(load_frames(session.grid, pair_config))
+        self.reset()
+        self.stale = False
+        session.grid.links = {}                    # a load starts the board's links fresh
+        if self.limit:
+            self.watchdog(self.limit, self.shift)  # a load must not lose the watchdog setting
+
+    def reset(self):
+        self.link.write(b"R")
+        if self.link.read(1) != b"r":
+            raise RuntimeError("bad reply to reset")
+
+    # ---- traffic ----------------------------------------------------------------------------
+    def run(self, session, limit=None):
+        """Send the values queued in the session, one at a time. Returns a note, or None if all went well."""
+        if self.stale:
+            self.load(session)
+        sent, note, stalled = 0, None, False
+        while session.queues and (limit is None or sent < limit):
+            name = next(n for n in session.edge_names() if n in session.queues)
+            value = session.queues[name].pop(0)
+            if not session.queues[name]:
+                del session.queues[name]
+            cell, side = session.edge_cell(name)
+            self.link.write(packet_frame(cell, side, value) + b"Q")
+            sent += 1
+            if not self._collect(session):
+                note = f"the card is stalled after {sent} value(s); {sum(map(len, session.queues.values()))} left queued"
+                stalled = True
+                break
+        if not stalled:                      # the board answers a link read only once it is idle
+            session.grid.links = read_links(self.link, session)
+        self._flags(session, wait=0.5 if stalled and self.limit else 0.0)
+        return note
+
+    def _collect(self, session):
+        """Read outputs until the board says idle ('q'). False if it says it is still busy ('b')."""
+        while True:
+            tag = self.link.read(1)
+            if tag == b"q":
+                return True
+            if tag == b"b":
+                return False
+            if tag != b"o":
+                raise RuntimeError(f"bad reply from the board: {tag!r}")
+            number, value, _history = self.link.read(3)
+            (x, y), side = edge_to_cell(number)
+            window = session.outputs.setdefault(f"{side}{x if side in 'NS' else y}", [])
+            self.count += 1
+            window.append([self.count, value])
+            del window[:-OUT_KEPT]
+
+    # ---- watchdog and flags ------------------------------------------------------------------
+    def watchdog(self, limit, shift=None):
+        shift = self.shift if shift is None else shift
+        if not (0 <= limit <= 3 and 0 <= shift <= 15):
+            raise ValueError("the card's watchdog is 0 (off) to 3 laps, with a visit every 2**0 to 2**15 clocks")
+        self.limit, self.shift = limit, shift
+        self.link.write(bytes([ord("D"), limit, shift]))
+
+    def flags(self):
+        """The cells the board has flagged as blocked, as [(x, y)]."""
+        self.link.write(b"F")
+        if self.link.read(1) != b"f":
+            raise RuntimeError("bad reply to the flag read")
+        lo, hi = self.link.read(2)
+        bits = lo | hi << 8
+        return [(i % W, i // W) for i in range(W * H) if bits >> i & 1]
+
+    def _flags(self, session, wait=0.0):
+        """Show the board's flags as errors in the session (code E_HELD; the card does not say which sides)."""
+        end = time.time() + wait
+        cells = self.flags()
+        while not cells and time.time() < end:
+            time.sleep(0.02)
+            cells = self.flags()
+        have = {c for _, code, c, _ in session.grid.errors if code == E_HELD}
+        for cell in cells:
+            if cell not in have:
+                session.grid.errors.append((self.count, E_HELD, cell, ""))
+
+    def clear_flags(self):
+        self.link.write(b"X")
+
+    def status(self, session):
+        n = len(linked_entries(session))
+        return (f"card {W}x{H}, {'rules to be sent' if self.stale else 'rules loaded'}, watchdog "
+                f"{'off' if not self.limit else f'{self.limit} laps, 2**{self.shift} clocks a visit'}, "
+                f"{n} linked rule(s), {len(session.grid.links)} link(s) learned")

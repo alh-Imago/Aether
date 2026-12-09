@@ -146,6 +146,7 @@
       <div id="hist"></div></div>
   </div>
   <aside>
+    <div class="hint" id="target"></div>
     <div id="msg"></div>
     <div class="box">
       <h2 id="title">Rule</h2>
@@ -254,6 +255,7 @@ async function call(path, body) {
     if (!r.ok) { $("msg").textContent = data.error; stop(); return false; }
     $("msg").textContent = data.note || "";
     lastResult = data.result || null;
+    $("target").textContent = data.target === "card" ? "Commands are going to the CARD (rules are sent at the next run; the board works on numbers, so names, web and matching stay on this computer)." : "";
     if (data.examples && $("example").options.length === 1)
       options($("example"), data.examples.map(n => [n,n]));
     S = data.state; draw();
