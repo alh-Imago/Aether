@@ -148,6 +148,8 @@ class Grid:
         self.expire = expire  # arrivals a waiting value survives
         self.rules = {}  # (x, y) -> {(port, history): Rule}
         self.links = {}  # (cell, (port, history)) -> (strength, lean, missed)
+        self.pair_hook = None   # optional: (cell, key, first, value, result) -> ((before), (after)) for the pair of values that just met
+        self.pair_steer = False  # steer by the pair's own link instead of the route's
         self.prior = None  # optional: (cell, key, first, value) -> (strength, lean) to start a new link from
         self.reset()
 
@@ -297,6 +299,11 @@ class Grid:
                            0 if result is None else sign(result)))))
                 self.links[(cell, key)] = now + (0,)
                 change = ((strength, lean), now)
+                if self.pair_hook and note == "joins":
+                    counted = self.pair_hook(cell, key, first, value, result)
+                    if counted and self.pair_steer:   # the pair's own link steers
+                        change = counted
+                        now = counted[1]
             faded = self._fade(cell, key, table)
             if result is not None:
                 inputs = (first_port, port) if note == "joins" else (port,)

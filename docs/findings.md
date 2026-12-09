@@ -496,3 +496,27 @@ Interfaces today: the simulator has the web front end (python3 -m vm.server,
 simulator. The board has command-line programs (python3 -m host.pairs, and
 host.traffic).
 
+### Steering by the pair's own link (setting, off by default)
+
+A linked cell normally steers on the *route's* link (N then W), shared by every
+pair of values that comes that way. With "steer by the pair's own link" the cell
+asks, as two values meet, for that pair's tally (continuing from the web if the
+pair is known) and steers on its strength and lean; the history shows the pair's
+numbers. The tally is now counted at the moment of the join, not afterwards.
+The route link is still kept; the seed cap applies to it, not to a pair's tally.
+
+Same traffic both ways (4 x door-then-key, 6 x key-then-door, 2 x door-then-key;
+0 straight, 1 clockwise, -1 anticlockwise):
+
+    route: 0 0 1 1 | 1 1 1 0 -1 -1 | -1 0
+    pair:  0 0 1 1 | 0 0 -1 -1 -1 -1 | 1 1
+
+By the route, key-then-door was sent the wrong way three times (it borrowed
+door-then-key's lean) and door-then-key was dragged to straight and back. By the
+pair, each keeps its own direction and door-then-key is clockwise again at once.
+The cost: a pair the web does not know has to earn its own strength (3 uses
+here) before it steers at all. With the web knowing both pairs, the first
+key-then-door already goes the right way. Not on the board: the card's cell
+links stay per route, and a per-pair lookup would need names or a pair id in
+the cell.
+

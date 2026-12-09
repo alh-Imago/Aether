@@ -2,7 +2,7 @@
 from fractions import Fraction
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
-from sim.grid import turning, STEP, OPPOSITE, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
+from sim.grid import sign, turning, STEP, OPPOSITE, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
 
 MAX_SIDE = 12
 MAX_DEPTH = 64
@@ -43,6 +43,7 @@ class Session:
         self.__dict__.setdefault("contexts", {})     # name -> {"names": [[name, number]], "web": [[a, b, s, l]]}
         self.__dict__.setdefault("active", None)     # the stored context this one belongs to
         self.__dict__.setdefault("live_map", set())  # the pairs seen in the traffic so far
+        self.__dict__.setdefault("pair_steer", False)  # steer by the pair's own link, not the route's
         self.__dict__.setdefault("pending", {})      # the live tally: what the cells are finding now
         self.__dict__.setdefault("web_commit", 3)    # a pair is saved to the web once it reaches this strength (0 = only by hand)
         self.__dict__.setdefault("web_missed", {})   # (first, second) -> joins since it was last used
@@ -82,7 +83,7 @@ class Session:
         entry = self.web.get((self.label(first), self.label(value)))
         return None if entry is None else (min(entry[0], self.seed_cap), entry[1])
 
-    def set_web_rules(self, fade, seed, commit=None):
+    def set_web_rules(self, fade, seed, commit=None, pair_steer=None):
         fade, seed = int(fade), int(seed)
         if commit is not None and not 0 <= int(commit) <= STRENGTH_MAX:
             raise ValueError(f"save-to-web strength must be 0 (by hand only) to {STRENGTH_MAX}")
@@ -93,6 +94,8 @@ class Session:
         self.web_fade, self.seed_cap = fade, seed
         if commit is not None:
             self.web_commit = int(commit)
+        if pair_steer is not None:
+            self.pair_steer = bool(pair_steer)
 
     # ---- stored contexts and the matcher --------------------------------
     def _snap(self):
@@ -153,6 +156,22 @@ class Session:
             raise ValueError("no clear best match yet: the live map is empty or two contexts tie")
         if not best[0]["active"]:
             self.switch_context(best[0]["name"])
+
+    def _count(self, cell, route, first, value, result):
+        """Called by the grid as two values meet at a learning cell: count the pair
+        in the live tally (web fade, save point and live map included) and say what
+        its own link was before and after."""
+        key = (self.label(first), self.label(value))
+        before = tuple(self.pending.get(key) or self.web.get(key) or (0, 0))
+        lean = before[1] + (0 if result is None else sign(result))
+        self.pending[key] = [min(STRENGTH_MAX, before[0] + 1),
+                             max(LEAN_MIN, min(LEAN_MAX, lean))]
+        self.live_map.add(key)
+        if self.web_fade:
+            self._fade_web(key)
+        if self.web_commit and self.pending[key][0] >= self.web_commit:
+            self._publish(key)   # a save point reached: no need to be watching
+        return before, tuple(self.pending[key])
 
     def _publish(self, key):
         self.web[key] = list(self.pending[key])
@@ -382,6 +401,8 @@ class Session:
                 if not self.queues[name]:
                     del self.queues[name]
         self.grid.prior = self._prior   # load() swaps the session's guts
+        self.grid.pair_hook = self._count
+        self.grid.pair_steer = self.pair_steer
         self.grid.step()
         for tick, (x, y), port, value in self.grid.outputs[self.seen_outputs:]:
             index = x if port in "NS" else y
@@ -406,17 +427,6 @@ class Session:
                 "answer": e.result, "sent": list(e.sent),
                 "way": turning(e.rule, e.result, e.link[1]),
                 "strength": e.link[1][0], "lean": e.link[1][1]})
-            if pair:   # the web: which meanings met at a learning cell
-                key = (self.label(e.first), self.label(e.value))
-                strength, lean = self.pending.get(key) or self.web.get(key) or (0, 0)
-                lean += 0 if e.result is None else (e.result > 0 and e.result < 128) - (e.result > 127)
-                self.pending[key] = [min(STRENGTH_MAX, strength + 1),
-                                     max(LEAN_MIN, min(LEAN_MAX, lean))]
-                self.live_map.add(key)
-                if self.web_fade:
-                    self._fade_web(key)
-                if self.web_commit and key in self.pending and self.pending[key][0] >= self.web_commit:
-                    self._publish(key)   # a save point reached: no need to be watching
         for (port, _), strength in e.faded:
             self.history.append({"x": x, "y": y, "entry": port,
                                  "faded": strength})
@@ -473,6 +483,7 @@ class Session:
             "web": self.web_list(),
             "web_fade": self.web_fade,
             "web_commit": self.web_commit,
+            "pair_steer": self.pair_steer,
             "unsaved": self.unsaved(),
             "contexts": self.match(),
             "active": self.active,
@@ -505,7 +516,7 @@ class Session:
                 "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
-                            "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit,
+                            "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit, "pair_steer": self.pair_steer,
                             "library": self.contexts, "active": self.active}}
 
     def load(self, data):
@@ -529,7 +540,8 @@ class Session:
                 fresh.grid.links[key] = (strength, lean, missed)
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
-        fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3))
+        fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3),
+                             context.get("pair_steer", False))
         for lname, snap in context.get("library", {}).items():
             check = Session()
             check.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))

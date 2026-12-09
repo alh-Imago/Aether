@@ -48,7 +48,7 @@ def act(session, path, body):
     elif path == "/context":
         session.set_context(body["table"])
         if "fade" in body:
-            session.set_web_rules(body["fade"], body["seed"], body.get("commit"))
+            session.set_web_rules(body["fade"], body["seed"], body.get("commit"), body.get("pair_steer"))
     elif path == "/store":
         session.store_context(body["name"])
     elif path == "/switch":

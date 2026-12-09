@@ -520,6 +520,37 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(s.active, "house")
         self.assertEqual(one_pair("door", "key"), 1)      # now it turns at once
 
+    def test_steering_by_the_pairs_own_link(self):
+        def ways(pair, seq, web=None):
+            s = Session()
+            s.load(EXAMPLES["learning link"])
+            s.set_context("door = 9\nkey = 4")
+            s.set_web_rules(0, 7, 1, pair)
+            if web:
+                s.web = web
+            out = []
+            for a, b in seq:
+                s.queue("N1", [a]); s.queue("W1", [b]); s.run()
+                out.append(s.history[-1]["way"])
+            return out, s
+        seq = [("door", "key")] * 4 + [("key", "door")] * 6 + [("door", "key")] * 2
+        route, _ = ways(False, seq)
+        pair, s = ways(True, seq)
+        # by the route: key-then-door borrows door-then-key's lean, and door-then-key is pulled round
+        self.assertEqual(route, [0, 0, 1, 1, 1, 1, 1, 0, -1, -1, -1, 0])
+        # by the pair: each pair earns its own strength, then keeps its own direction
+        self.assertEqual(pair, [0, 0, 1, 1, 0, 0, -1, -1, -1, -1, 1, 1])
+        self.assertEqual(s.history[-1]["strength"], 6)        # the history shows the pair's own link
+        # known to the web: no need to earn it
+        known = {("door", "key"): [7, 7], ("key", "door"): [7, -8]}
+        self.assertEqual(ways(False, seq[3:5], known)[0], [1, 1])
+        self.assertEqual(ways(True, seq[3:5], known)[0], [1, -1])
+        # the setting is saved with the context, and counting the pairs does not depend on it
+        data = json.loads(json.dumps(s.save()))
+        t = Session(); t.load(data)
+        self.assertTrue(t.pair_steer)
+        self.assertEqual(ways(False, seq)[1].pending, ways(True, seq)[1].pending)
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()
