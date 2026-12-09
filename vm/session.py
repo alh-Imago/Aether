@@ -1,4 +1,5 @@
 """State behind the visual front end. All behaviour comes from sim.Grid."""
+from fractions import Fraction
 from host.aether_host import pair_config
 from sim import Grid, PORTS, ANY, START, MODES
 from sim.grid import turning, STEP, OPPOSITE, LEAN_MIN, LEAN_MAX, STRENGTH_MAX, FADE_MAX
@@ -39,6 +40,9 @@ class Session:
         # '#12'), so it survives a change of table and wakes up if the names return.
         self.__dict__.setdefault("names", {})   # number -> name
         self.__dict__.setdefault("web", {})     # (first, second) -> [strength, lean]
+        self.__dict__.setdefault("contexts", {})     # name -> {"names": [[name, number]], "web": [[a, b, s, l]]}
+        self.__dict__.setdefault("active", None)     # the stored context this one belongs to
+        self.__dict__.setdefault("live_map", set())  # the pairs seen in the traffic so far
         self.__dict__.setdefault("pending", {})      # the live tally: what the cells are finding now
         self.__dict__.setdefault("web_commit", 3)    # a pair is saved to the web once it reaches this strength (0 = only by hand)
         self.__dict__.setdefault("web_missed", {})   # (first, second) -> joins since it was last used
@@ -89,6 +93,66 @@ class Session:
         self.web_fade, self.seed_cap = fade, seed
         if commit is not None:
             self.web_commit = int(commit)
+
+    # ---- stored contexts and the matcher --------------------------------
+    def _snap(self):
+        self.commit()
+        return {"names": [[n, v] for v, n in sorted(self.names.items())],
+                "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())]}
+
+    def store_context(self, name):
+        """Keep the current table and web in the library under a name."""
+        name = name.strip()
+        if not name:
+            raise ValueError("give the context a name")
+        self.contexts[name] = self._snap()
+        self.active = name
+
+    def drop_context(self, name):
+        if name not in self.contexts:
+            raise ValueError(f"no stored context called '{name}'")
+        del self.contexts[name]
+        if self.active == name:
+            self.active = None
+
+    def switch_context(self, name):
+        """Swap in a stored table and web. What was learned stays with the
+        context it was learned in."""
+        if name not in self.contexts:
+            raise ValueError(f"no stored context called '{name}'")
+        if self.active is None and (self.names or self.web or self.pending):
+            raise ValueError("store the current context first: give it a name and press Store")
+        if self.active is not None:
+            self.contexts[self.active] = self._snap()
+        snap = self.contexts[name]
+        self.pending, self.web_missed = {}, {}
+        self.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))
+        self.web = {(a, b): [s, l] for a, b, s, l in snap["web"]}
+        self.active = name
+
+    def clear_map(self):
+        self.live_map = set()
+
+    def match(self):
+        """Rank the stored contexts by how much of the live map they hold:
+        shared pairs over all pairs between the two (no weights, as in Hex-N)."""
+        live, ranked = self.live_map, []
+        for name, snap in self.contexts.items():
+            keys = set(self.web) if name == self.active else {(a, b) for a, b, _, _ in snap["web"]}
+            ranked.append({"name": name, "links": len(keys), "shared": len(live & keys),
+                           "union": len(live | keys), "active": name == self.active})
+        ranked.sort(key=lambda m: (-Fraction(m["shared"], m["union"]) if m["union"] else 0, m["name"]))
+        for i, m in enumerate(ranked):
+            m["best"] = (i == 0 and m["shared"] > 0 and (len(ranked) == 1 or
+                         Fraction(m["shared"], m["union"]) > Fraction(ranked[1]["shared"], ranked[1]["union"])))
+        return ranked
+
+    def switch_to_best(self):
+        best = [m for m in self.match() if m["best"]]
+        if not best:
+            raise ValueError("no clear best match yet: the live map is empty or two contexts tie")
+        if not best[0]["active"]:
+            self.switch_context(best[0]["name"])
 
     def _publish(self, key):
         self.web[key] = list(self.pending[key])
@@ -174,6 +238,7 @@ class Session:
         self.web = {}
         self.web_missed = {}
         self.pending = {}
+        self.live_map = set()
 
     def clear_rules(self):
         self.grid.rules = {}
@@ -347,6 +412,7 @@ class Session:
                 lean += 0 if e.result is None else (e.result > 0 and e.result < 128) - (e.result > 127)
                 self.pending[key] = [min(STRENGTH_MAX, strength + 1),
                                      max(LEAN_MIN, min(LEAN_MAX, lean))]
+                self.live_map.add(key)
                 if self.web_fade:
                     self._fade_web(key)
                 if self.web_commit and key in self.pending and self.pending[key][0] >= self.web_commit:
@@ -408,6 +474,9 @@ class Session:
             "web_fade": self.web_fade,
             "web_commit": self.web_commit,
             "unsaved": self.unsaved(),
+            "contexts": self.match(),
+            "active": self.active,
+            "live_map": len(self.live_map),
             "seed_cap": self.seed_cap,
         }
 
@@ -436,7 +505,8 @@ class Session:
                 "depth": g.depth, "expire": g.expire, "rules": self.rule_list(),
                 "context": {"names": [[n, v] for v, n in sorted(self.names.items())],
                             "web": [[a, b, s, l] for (a, b), (s, l) in sorted(self.web.items())],
-                            "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit}}
+                            "fade": self.web_fade, "seed": self.seed_cap, "commit": self.web_commit,
+                            "library": self.contexts, "active": self.active}}
 
     def load(self, data):
         fresh = Session(data["width"], data["height"], data["mode"],
@@ -460,6 +530,16 @@ class Session:
         context = data.get("context", {})
         fresh.set_context("\n".join(f"{n} = {v}" for n, v in context.get("names", [])))
         fresh.set_web_rules(context.get("fade", 0), context.get("seed", STRENGTH_MAX), context.get("commit", 3))
+        for lname, snap in context.get("library", {}).items():
+            check = Session()
+            check.set_context("\n".join(f"{n} = {v}" for n, v in snap["names"]))
+            for a, b, s, l in snap["web"]:
+                if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
+                    raise ValueError(f"a link in the stored context '{lname}' is out of range")
+            fresh.contexts[lname] = {"names": [list(x) for x in snap["names"]],
+                                     "web": [list(x) for x in snap["web"]]}
+        active = context.get("active")
+        fresh.active = active if active in fresh.contexts else None
         for a, b, s, l in context.get("web", []):
             if not (0 <= s <= STRENGTH_MAX and LEAN_MIN <= l <= LEAN_MAX):
                 raise ValueError("a link in the saved context is out of range")

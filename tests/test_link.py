@@ -443,6 +443,83 @@ class LinkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.set_web_rules(0, 7, 8)
 
+    def test_stored_contexts_and_the_matcher(self):
+        from fractions import Fraction
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_web_rules(0, 7, 1)
+        # context one: door and key; context two: door and boot
+        s.set_context("door = 9\nkey = 4\nboot = 3")
+        s.web = {("door", "key"): [6, 6]}
+        s.store_context("house")
+        s.switch_context("house")        # already in use: no harm
+        s.web = {("door", "boot"): [6, 6], ("boot", "key"): [2, 2]}
+        with self.assertRaises(ValueError):          # there is no such stored context
+            s.switch_context("nowhere")
+        s.store_context("car")
+        # the traffic: door then key, twice
+        s.clear_map()
+        for _ in range(2):
+            s.queue("N1", ["door"]); s.queue("W1", ["key"]); s.run()
+        self.assertEqual(s.live_map, {("door", "key")})
+        ranked = s.match()
+        self.assertEqual([(m["name"], m["shared"], m["union"], m["best"]) for m in ranked],
+                         [("house", 1, 1, True), ("car", 1, 3, False)])
+        self.assertEqual(Fraction(ranked[0]["shared"], ranked[0]["union"]), 1)
+        # the best match is not the one in use: switching swaps table and web
+        s.switch_to_best()
+        self.assertEqual(s.active, "house")
+        self.assertEqual(list(s.web), [("door", "key")])
+        self.assertNotIn(("door", "boot"), s.web)
+        s.switch_context("car")          # what "house" learned stays in "house"
+        s.switch_context("house")
+        self.assertEqual(s.web[("door", "key")], [6, 6])
+        # nothing in the map, or a tie: no clear best
+        s.clear_map()
+        with self.assertRaises(ValueError):
+            s.switch_to_best()
+        # saving to a file and loading it brings the library back
+        data = json.loads(json.dumps(s.save()))
+        t = Session()
+        t.load(data)
+        self.assertEqual(sorted(t.contexts), ["car", "house"])
+        self.assertEqual(t.active, "house")
+        # a current context with content but no name is protected from a switch
+        u = Session()
+        u.load(EXAMPLES["learning link"])
+        u.contexts = {"x": {"names": [], "web": []}}
+        u.set_context("door = 9")
+        with self.assertRaises(ValueError):
+            u.switch_context("x")
+        self.assertEqual(u.names, {9: "door"})
+        with self.assertRaises(ValueError):
+            u.store_context("  ")
+        u.store_context("mine")
+        u.drop_context("mine")
+        self.assertIsNone(u.active)
+
+    def test_the_matcher_chooses_the_routing(self):
+        s = Session()
+        s.load(EXAMPLES["learning link"])
+        s.set_web_rules(0, 7, 1)
+        s.set_context("door = 9\nkey = 4\nboot = 3")
+        s.web = {("door", "key"): [6, 6]}
+        s.store_context("house")
+        s.web = {("door", "boot"): [6, 6]}
+        s.store_context("car")                       # "car" is now in use
+        def one_pair(a, b):
+            s.outputs = {}
+            s.queue("N1", [a]); s.queue("W1", [b]); s.run()
+            return s.history[-1]["way"]
+        s.clear_map()
+        s.grid.links = {}
+        s.web = {("door", "boot"): [6, 6]}
+        self.assertEqual(one_pair("door", "key"), 0)      # the car context knows nothing of door-key: straight
+        s.grid.links = {}
+        s.switch_to_best()                                # the live map is door-key: house matches
+        self.assertEqual(s.active, "house")
+        self.assertEqual(one_pair("door", "key"), 1)      # now it turns at once
+
     def test_the_server_accepts_names_in_the_edge_boxes(self):
         from vm.server import act
         s = Session()

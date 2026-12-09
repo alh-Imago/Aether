@@ -57,3 +57,6 @@ Later
 - [ ] Next: stored contexts + overlap matcher choosing between two contexts for the same names.
 - [x] Web saved at set points: button, automatic at a chosen strength, on table change and file save (2026-12-09).
 - [ ] A cell link is per route, not per name: the tally per pair is the Session's. If this goes to the card, decide where the pair tally lives.
+- [x] Stored contexts with an overlap matcher and switching (2026-12-09).
+- [ ] Matcher: score lean agreement for contexts sharing the same pairs; optional automatic matching every N joins.
+- [ ] Should a context also carry its rule set (so a context can change what cells do, not only which way)?

@@ -448,3 +448,24 @@ the map. Forget links clears both. Setting the save strength to 1 gives the
 earlier live behaviour. Not done: nothing here is on the board; if the card runs
 it, the tally would live in the cell RAM and the save point would be a command.
 
+### Stored contexts and the matcher (step 2 of docs/hexn-ideas.md)
+
+A **context** is a table plus a web, stored under a name (Store as). The **live
+map** is the set of name pairs the linked cells have joined since it was last
+cleared (the Hex-N "map": what fired in a run). The **matcher** compares the live
+map with each stored web by overlap, shared pairs over all pairs between the two,
+no weights, as Hex-N does, and marks a **best** only when it is strictly ahead
+(an empty map or a tie gives no best). **Switch** (or Switch to best match) swaps
+in the stored table and web; what was learned stays with the context it came
+from, and a nameless current context with content is refused so nothing is lost.
+The library is saved in the setup file with which context is in use.
+
+Test: the traffic is door-then-key. In the "car" context (which knows door-boot)
+the pair goes straight; after switching to the best match, "house" (which knows
+door-key), the same pair turns at once. So the matcher chooses the routing.
+
+Limits: overlap is by pairs only. Two contexts that use the *same* pairs with
+opposite leans tie and the matcher cannot tell them apart; that would need lean
+agreement in the score. The matcher runs when asked, not on its own; running it
+every N joins is easy but would switch tables under a running job.
+

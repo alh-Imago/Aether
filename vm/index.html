@@ -35,9 +35,11 @@
   .cell.learns .mid > span:first-child { line-height:1.1; font-size:10px; }
   .up { color:var(--out); } .down { color:var(--bad); }
   #context { margin-top:12px; max-width:720px; }
+  #context label { display:inline-block; margin:2px 14px 2px 0; }
+  #context h3 { margin:14px 0 4px; font-size:13px; }
   #context textarea { width:100%; font:12px ui-monospace,monospace; background:var(--bg); color:var(--fg);
     border:1px solid var(--line); border-radius:4px; margin:6px 0; }
-  #web table { width:100%; border-collapse:collapse; font:12px ui-monospace,monospace; margin-top:6px; }
+  #library table, #web table { width:100%; border-collapse:collapse; font:12px ui-monospace,monospace; margin-top:6px; }
   #web td, #web th { border-top:1px solid var(--line); padding:2px 6px 2px 0; text-align:left; font-weight:400; }
   #web tr.dormant td { color:var(--dim); font-style:italic; }
   #linkpanel { margin-top:12px; max-width:720px; }
@@ -121,6 +123,14 @@
       <label>web fades after <input id="wfade" type="number" min="0" max="15" value="0" style="width:3.5em"> joins (0 = never)</label>
       <label>saved to web at strength <input id="wcommit" type="number" min="0" max="7" value="3" style="width:3.5em"> (0 = only by the button)</label>
       <label>seed at most <input id="wseed" type="number" min="0" max="7" value="7" style="width:3.5em"> strength</label>
+      <h3>Stored contexts</h3>
+      <div class="hint">Store the table and web under a name. The matcher compares the pairs seen in the traffic
+        so far (the live map) with each stored web: shared pairs over all pairs. Switching keeps what was learned
+        with the context it came from.</div>
+      <input id="cname" placeholder="name, e.g. house" style="width:10em"> <button id="storectx">Store as</button>
+      <button id="bestctx">Switch to best match</button> <button id="clearmap">Clear live map</button>
+      <span id="mapsize" class="hint"></span>
+      <div id="library"></div>
       <svg id="webmap" width="100%" viewBox="0 0 700 260" hidden></svg>
       <div id="web"></div></div>
     <div class="box" id="linkpanel" hidden><h2>What the links did (newest at the bottom)</h2>
@@ -442,6 +452,7 @@ function drawWeb() {
   if (document.activeElement !== $("wseed")) $("wseed").value = S.seed_cap;
   if (document.activeElement !== $("wcommit")) $("wcommit").value = S.web_commit;
   $("unsaved").textContent = S.unsaved ? `${S.unsaved} live link${S.unsaved > 1 ? "s" : ""} not saved to the web yet` : "";
+  drawLibrary();
   drawWebMap();
   const box = $("web"); box.textContent = "";
   if (!S.web.length) return;
@@ -452,6 +463,24 @@ function drawWeb() {
     const row = t.insertRow(); if (w.dormant) row.className = "dormant";
     [showLabel(w.a), showLabel(w.b), w.saved ? `${w.strength}` : "-", w.live === null ? "" : `${w.live}`, signedScore(w.lean)]
       .forEach(x => row.appendChild(el("td", "", x)));
+  });
+}
+
+function drawLibrary() {
+  $("mapsize").textContent = `live map: ${S.live_map} pair${S.live_map === 1 ? "" : "s"}`;
+  const box = $("library"); box.textContent = "";
+  if (!S.contexts.length) return;
+  const t = el("table"); box.appendChild(t);
+  const head = t.insertRow();
+  ["context", "links", "matches live map", ""].forEach(h => head.appendChild(el("th", "", h)));
+  S.contexts.forEach(c => {
+    const row = t.insertRow();
+    row.appendChild(el("td", "", c.name + (c.active ? " (in use)" : "")));
+    row.appendChild(el("td", "", `${c.links}`));
+    row.appendChild(el("td", "", `${c.shared} of ${c.union}` + (c.best ? "  best" : "")));
+    const cell = row.insertCell();
+    if (!c.active) { const b = el("button", "", "Switch"); b.onclick = () => call("/switch", {name: c.name}); cell.appendChild(b); }
+    const d = el("button", "", "Delete"); d.onclick = () => call("/dropcontext", {name: c.name}); cell.appendChild(d);
   });
 }
 
@@ -526,6 +555,9 @@ $("send").onclick = send;
 $("signed").onchange = () => S && draw();
 $("setctx").onclick = () => call("/context", {table: $("ctable").value, fade: +$("wfade").value, seed: +$("wseed").value, commit: +$("wcommit").value});
 $("savectx").onclick = () => call("/commit", {});
+$("storectx").onclick = () => call("/store", {name: $("cname").value});
+$("bestctx").onclick = () => call("/best", {});
+$("clearmap").onclick = () => call("/clearmap", {});
 $("steer").onchange = steerChanged;
 steerChanged();
 $("forget").onclick = () => { stop(); call("/forget", {}); };

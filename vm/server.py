@@ -49,6 +49,16 @@ def act(session, path, body):
         session.set_context(body["table"])
         if "fade" in body:
             session.set_web_rules(body["fade"], body["seed"], body.get("commit"))
+    elif path == "/store":
+        session.store_context(body["name"])
+    elif path == "/switch":
+        session.switch_context(body["name"])
+    elif path == "/best":
+        session.switch_to_best()
+    elif path == "/dropcontext":
+        session.drop_context(body["name"])
+    elif path == "/clearmap":
+        session.clear_map()
     elif path == "/commit":
         session.commit()
     elif path == "/clear":
