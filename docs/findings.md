@@ -1445,3 +1445,33 @@ itself solve "none of these".
 and a 3-bit strength: 100,000 x (2 x 13 + 3) is 2.9 Mbit per context at 13 bits, 3.5 Mbit at 16 bits. A dense table is out of the
 question beyond about 11 bits (65,535 x 65,535 pairs x 3 bits is 1.6 GB). Three authors at 16 bits is about 10 Mbit, which is in the range of a
 Kintex-7 325T's block RAM (16 Mbit) but not of the Tang Nano.
+
+### Ten authors (10 Dec 2026, night)
+Alan's Books 45-68 added Twain (6 books), Stevenson (4), Swift (2: Gulliver, the Drapier's Letters), Fielding (2: a satire and a volume
+of plays and journalism), Conan Doyle (5) and three more Austen (with the three NLTK ones, six). Chesterton (three NLTK books) is the
+tenth author. Left out: Book 50 (a 3,500-word list of timestamps) and Book 64 (98% of it is inside Book 61). Script:
+`examples/many_authors.py` (books read from `NEWBOOKS`, default `/tmp/b45`; the texts are not in the repo). Leave one book out as
+before, 56 tested books, 60 streams each, offsets cross-fitted, ten contexts per fold. Words per author: Kipling 1.13M, Dickens 1.62M,
+Austen 0.73M, Twain 0.61M, Doyle 0.56M, Defoe 0.43M, Chesterton 0.21M, Stevenson 0.21M, Swift 0.19M, Fielding 0.11M.
+
+| table | 600 words | 1500 words | the 32 original books alone, 1500 words (three authors: 88.8% at 8 bits, 98.6% at 13) |
+|---|---|---|---|
+| 8 bits (199 concepts) | 44.5% | 47.9% | 41.9% |
+| 13 bits (6,501 concepts, smoothing fixed as at 200) | 79.2% | 84.1% | 82.9% |
+| 13 bits, every author capped at 100,000 words | 63.7% | 72.3% | 70.3% |
+
+- Ten authors on an 8-bit table does not work: with 199 concepts the small-context authors (Swift, Fielding) pull streams from
+  the others and Stevenson, Defoe and Fielding fall to 4%, 29% and 0%. The table width that was a refinement with three authors is the
+  thing that makes ten possible.
+- At 13 bits, 1500 words, by author: Austen 100%, Chesterton 100%, Kipling 92%, Twain 92%, Defoe 87%, Doyle 80%, Swift 75%, Dickens 70%,
+  Fielding 66%, Stevenson 65%. The ten-way contest costs the original three authors about 15 points (98.6% -> 82.9%); Dickens suffers
+  most (97% -> 70%). By kind: plays 98%, speeches 100%, poetry 97%, stories 91%, novels 87%, essays 82%, travel 76%, history 18%.
+- Equal size is not the same as fair: capping every author at 100,000 words costs 12 points (84% -> 72%), so with ten authors the
+  amount of text per author matters again. The three smallest authors (Fielding 112k, Swift 193k, Stevenson 207k) are the weakest
+  or near it.
+- Where the wrong streams go, and what that says. The misses are largely about subject and period, not the person: the two
+  military histories go to each other's author (Kipling's *Irish Guards* 5% right, 92% to Doyle; Doyle's *Great Boer War* 30%, 53% to
+  Kipling); *Treasure Island* goes to Kipling (42%, adventure), *Jekyll and Hyde* to Doyle (30%, Victorian crime and gothic), *Gulliver* to
+  Defoe (50%, same years and same travel satire), Fielding's satire to Swift (40%), and Dickens's *Pictures from Italy* to Kipling (47%,
+  travel). The engine learns "this kind of writing in this kind of period" and the author with the most similar writing wins.
+- Austen and Chesterton, the two with their own period and manner, are separated perfectly at 1500 words.
