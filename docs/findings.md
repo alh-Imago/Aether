@@ -1483,3 +1483,14 @@ Defoe 81 (87), Fielding 78 (66), Dickens 74 (70), Stevenson 61 (65). Travel 82% 
 that gained are the ones that gained most text (Swift +46,000 words, Fielding +65,000, Twain +160,000); Stevenson, who gained a travel
 book of 105,000 words, did not (61%): *Treasure Island* still goes to Kipling (55%) and *Jekyll and Hyde* to Doyle (30%) and Chesterton
 (22%). Military history is still the clearest subject effect: *Irish Guards* 2% right, 97% to Doyle; *Great Boer War* 33%, 58% to Kipling.
+
+**Four more books (Books 75, 76, 77, 79: Stevenson's *Kidnapped*, *Catriona* and *Travels with a Donkey*, Doyle's *Memories and
+Adventures*; 78 was a copy of 63 and 80 of Kipling's *Irish Guards*) — rerun, 13 bits, 64 tested books.** 600 words 81.4%, 1500 words
+87.3% (was 80.6% and 85.5%). By author at 1500 words: Austen 100, Chesterton 98, Twain 94, Kipling 93, Doyle 93 (was 82), Swift 86,
+Fielding 82, Defoe 82, Dickens 75, Stevenson 75 (was 61). Stevenson, who gained 220,000 words and two adventure novels, now stands at
+75%; *Treasure Island* and *Jekyll and Hyde* are no longer among the misses. Kinds: memoir 97%, stories 95%, novels 91%, travel 85%,
+essays 73%, history 49% (was 18%). The one history still wrong is *Irish Guards*: 5% right, 93% to Doyle. Weakest books now: Stevenson's
+*Virginibus Puerisque* 13% (37% to Swift: essays by an essayist read as the older essayist), Kipling's *Irish Guards*, Dickens's *Pictures
+from Italy* 43% and *American Notes* 47%, Defoe-like *Gulliver* 58% (42% to Defoe). Adding an author's own other books of the same sort
+(novels, adventure) is what moved Stevenson and Doyle, in line with the learning curve: amount and breadth of text per author, not table
+size, is now the lever.

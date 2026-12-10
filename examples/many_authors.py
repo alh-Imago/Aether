@@ -3,7 +3,7 @@
 The leave-one-book-out test of examples/lobo_test.py with seven more known authors: Twain, Stevenson, Swift, Fielding, Conan
 Doyle, Austen and Chesterton, beside Kipling, Dickens and Defoe. The new books are in a folder given by NEWBOOKS (default
 /tmp/b45: "Book 45.txt" ... "Book 68.txt", Gutenberg files), Austen's three older books and Chesterton's three come from the NLTK
-Gutenberg copies. Book 50 (a list of timestamps), Book 64 (98% of it is inside Book 61) and Books 72, 73 (copies of 51 and 55) are left out.
+Gutenberg copies. Book 50 (a list of timestamps), Book 64 (98% of it is inside Book 61) and Books 72, 73, 78, 80 (copies of 51, 55, 63 and Irish Guards) are left out.
 Each fold holds one book out, builds all ten contexts from the other books (books that share passages with it are left out
 too), and scores 60 streams cut from the held-out book against all ten. Offsets are cross-fitted from the other held-out
 books as before. CONFIG=8bit (the 199-concept table) or 13bit (500 own + 6000 clusters, smoothing fixed as at 200 concepts).
@@ -31,10 +31,11 @@ NEWBOOK = {
     "What Is Man": ("Twain", "essays", 48), "Twain Speeches": ("Twain", "speeches", 49), "Europe and Elsewhere": ("Twain", "essays", 51), "Tramp Abroad": ("Twain", "travel", 71),
     "Jekyll and Hyde": ("Stevenson", "novel", 52), "Treasure Island": ("Stevenson", "novel", 53),
     "Virginibus Puerisque": ("Stevenson", "essays", 54), "Across the Plains": ("Stevenson", "essays", 55), "In the South Seas": ("Stevenson", "travel", 74),
+    "Kidnapped": ("Stevenson", "novel", 75), "Catriona": ("Stevenson", "novel", 76), "Travels with a Donkey": ("Stevenson", "travel", 77),
     "Gulliver": ("Swift", "novel", 56), "Drapier Letters": ("Swift", "essays", 57), "Tale of a Tub": ("Swift", "essays", 69),
     "Journey to the Next World": ("Fielding", "stories", 58), "Fielding Works 12": ("Fielding", "plays", 59), "Joseph Andrews": ("Fielding", "novel", 70),
     "Adventures of Sherlock Holmes": ("Doyle", "stories", 60), "Memoirs of Sherlock Holmes": ("Doyle", "stories", 61),
-    "Hound of the Baskervilles": ("Doyle", "novel", 62), "Great Boer War": ("Doyle", "history", 63), "Lost World": ("Doyle", "novel", 65),
+    "Hound of the Baskervilles": ("Doyle", "novel", 62), "Great Boer War": ("Doyle", "history", 63), "Lost World": ("Doyle", "novel", 65), "Memories and Adventures": ("Doyle", "memoir", 79),
     "Pride and Prejudice": ("Austen", "novel", 66), "Mansfield Park": ("Austen", "novel", 67), "Northanger Abbey": ("Austen", "novel", 68),
 }
 NLTKBOOK = {
