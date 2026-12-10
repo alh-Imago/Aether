@@ -1641,3 +1641,11 @@ Defoe 82 -> 100 and Swift 86 -> 90 but costs Fielding 81 -> 52, Stevenson 75 -> 
 re-uses the same words as A); down-weighted to 0.25 it gains 0.4 points at 1500 words and 1.7 at 600, a small gain and the weight
 was chosen on the same books, so it is a sensitivity check, not a result. The gain is concentrated in authors with distinctive sentence
 shape (Defoe), the loss in authors whose sentences look alike. Not yet a clear win; a weight chosen on held-out books is needed.
+
+## Where this was left (10 Dec 2026, night) — to pick up in the morning
+
+Design direction agreed with Alan:
+- Stack, not side-by-side: unit 1 reads the data and outputs findings; unit 2's alphabet is unit 1's findings (a larger meta table), joined to a wider scope, building confidence in connections.
+- The output is a PROFILE, not one number: finding, strength, runner-up and gap, coverage (share of the passage's pairs the web has seen), spread of evidence, consistency across successive passages, agreement between units, and the strongest contributing pairs. Usable standalone or fed to an AI as a weighting / associative memory.
+- Next test: run unit 1 over successive passages of each held-out book (finding + profile per passage), build a small unit 2 on sequences of findings across the 64 books, and check (a) whether unit 2 corrects unit 1's wrong passages from their neighbours, (b) whether low coverage / small gap / disagreement between units predict unit 1's errors.
+- Also open: weight for the second unit chosen on held-out books; strangers test on the final ten-author library; malware ceiling (labels or encoder); Parkinson's as a person's own change over time; fix typing validation to use a later session.
