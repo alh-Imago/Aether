@@ -1188,3 +1188,29 @@ By kind of book (GloVe, 1500 words): novels 94%, stories 92%, poetry 100% (Kipli
   method: averaged over the author's books and with cross-fitted offsets the same method reaches 86% at 1500 words.
 - Next: a clear best calibrated in this leave-one-book-out setting (and with strangers), and Dickens contexts that include
   non-fiction (more of his essays/travel, if you have them).
+
+### Clear best calibrated honestly: leave one book out, with strangers (10 Dec 2026)
+`python3 -m examples.lobo_calibrate [glove100.gz]` (host side). 21 books; for each held-out book the offsets and the 90%-target
+margin are learned from the OTHER 20 books' streams (each scored by its own leave-one-out contexts) and, in one variant, from
+calibration strangers; tested on the held-out book (60 streams) and on separate test strangers (10 sources: five Book 14
+writers, Aguilar vol 1 or 2, four NLTK writers; 30 streams each; other 10 sources calibrate; 6,300 test stranger streams).
+Totals over the 21 folds (1,260 known test streams):
+
+| table | stream | top right | calibrated on known only: called / right / strangers claimed | calibrated with strangers: called / right / strangers claimed |
+|---|---|---|---|---|
+| GloVe | 200 words | 78% | 65% / 89% / 38% | 41% / 95% / 13.8% |
+| GloVe | 600 | 82% | 82% / 88% / 58% | 54% / 95% / 17.8% |
+| GloVe | 1500 | 86% | 90% / 89% / 74% | 66% / 95% / 23.2% |
+| neighbours | 200 | 79% | 66% / 87% / 41% | 40% / 96% / 14.8% |
+| neighbours | 600 | 84% | 86% / 89% / 59% | 60% / 95% / 17.7% |
+| neighbours | 1500 | 86% | 94% / 88% / 75% | 72% / 95% / 19.3% |
+("called" = share of known test streams given a clear best; "right" = share of those right.)
+- Margin from known streams alone calls most known streams at about 89% right, but also claims 38-75% of strangers:
+  without strangers in the calibration clear best means nothing about "known writer".
+- With strangers in the calibration the target holds: 95% right on the known streams it calls (above the 90% aimed for, on
+  held-out books this time), while strangers claimed fall to 14-23%. The price is that fewer known streams get a clear best
+  (41% -> 66% as streams go from 200 to 1500 words, neighbours 40% -> 72%).
+- Per author (GloVe, 1500 words, with strangers): Kipling called 74% / 100% right; Defoe 80% / 100%; Dickens 50% / 85%.
+- The chance a stranger is claimed rises with stream length (13.8% -> 23.2%) as well as the known calls; the two trade off.
+- "Right out of everything called" (35-41%) depends on the mix: here 5 stranger streams for each known one; with the
+  calibration mix (about 1 stranger to 4 known) precision is higher. Calibrate with the mix you expect.
