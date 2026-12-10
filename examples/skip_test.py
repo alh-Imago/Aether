@@ -80,6 +80,7 @@ def main(vectors_file, windows):
         cal_rows = [(lead(s)[0], lead(s)[1] == t) for t, s in ck + cs]
         margin = margin_for(cal_rows)
         right = sum(lead(s)[1] == t for t, s in tk)
+        per = {a: sum(lead(s)[1] == t for t, s in tk if t == a) for a in TRAIN}
         called = [(lead(s)[0] >= margin, lead(s)[1] == t) for t, s in tk] if margin is not None else []
         n_called = sum(c for c, _ in called); n_right = sum(c and ok for c, ok in called)
         claimed = sum(margin is not None and lead(s)[0] >= margin for t, s in ts)
@@ -87,7 +88,7 @@ def main(vectors_file, windows):
         web_size = mean(len(wb) for wb in webs.values())
         print(f"window {w}: top score right {right} of {len(tk)} ({right / len(tk):.0%}); lead separates known from strangers "
               f"{a:.2f}; clear best called {n_called} (right {n_right}); strangers claimed {claimed} of {len(ts)}; "
-              f"web pairs per context {web_size:.0f}")
+              f"web pairs per context {web_size:.0f}; per author right of 100: {per}")
 
 
 if __name__ == "__main__":

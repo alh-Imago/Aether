@@ -1125,3 +1125,35 @@ pairs, what the cells do today).
   The calibration mix should look like the real mix.)
 - So for a batch job the useful lever is how much text goes into one stream (and a calibration at that length), not
   a richer link between neighbours.
+
+### Stream-length sweep through the real CLI, and a correction (10 Dec 2026)
+`LEN=400 TABLEOPTS="--vectors glove100.gz" bash examples/none_of_these.sh` (calibration with strangers at each length: 165
+stranger streams, 180 known; test: 300 held-out-book streams, 330 Book 14 strangers, 200 Aguilar). Lengths are capped
+at 1500 because the shortest Book 14 story has only about 1,700 words in its test half.
+
+GloVe table:
+| stream length | top right (of 300) | clear best called / right on held-out books | strangers claimed: Book 14 (of 330) | Aguilar (of 200) |
+|---|---|---|---|---|
+| 200 words | 203 (68%) | 23 / 21 | 1 (0%) | 12 (6%) |
+| 400 | 216 (72%) | 60 / 53 (88%) | 9 (3%) | 23 (12%) |
+| 800 | 214 (71%) | 65 / 54 (83%) | 11 (3%) | 14 (7%) |
+| 1500 | 219 (73%) | 93 / 78 (84%) | 19 (6%) | 16 (8%) |
+Neighbour-cluster table: top right 188 / 210 / 209 / 209 at 200 / 400 / 800 / 1500. Its margin is badly overfitted at
+longer lengths: at 800 it was set from 5 calls (100% right) and on the test 26 were called, 6 right; at 1500, 12
+calibration calls then 31 test calls, 15 right; at 400 no lead reached the target.
+
+- Correction to the host-side result above (73% -> 82% -> 87% over 200 -> 600 -> 1500): the real pipeline gains much less
+  (68% -> 73%). The pipeline is right (the pairs a stream produces equal those expected from its tokens, and the stored web
+  equals a web built on the host); the difference is one author. The held-out book streams overlap heavily (100 streams of 1500
+  words from half a book), so each author is nearly all-or-nothing: at 1500 words per author right of 100, host test
+  Kipling 98, Dickens 62, Defoe 100; CLI Kipling 100, Dickens 52, Defoe 67. Defoe's single held-out book (Sheppard, 8,000 words
+  in the test half) flips with the offset, and moves the total by a third. So the length gain is real for Kipling and
+  small elsewhere; read per-author figures, not totals.
+- Dickens stays near 50-60% at every length: the held-out book (A Tale of Two Cities) differs from the four Dickens books
+  the context is built from, and a stream cannot make up for that. Where a held-out book differs from the training books
+  the limit is the contexts (what they were built from), not evidence per stream.
+- The marker for strangers gets worse as streams get longer, because the margin that gives 90% on the calibration mix
+  is lower relative to scores: strangers claimed rises 0% -> 3% -> 3% -> 6% (Book 14) at about the same share of known
+  streams called. Precision on the test mix (known + strangers together) is lower than the 90% aimed for.
+- Next: more, and more varied, training books per author (a context built from the author's range, not four books), and
+  more held-out books per author, so that a test result is not one book per author.
