@@ -1,0 +1,10 @@
+wisdm: 51 people, train 604 recordings (validation 9 people), test 306 recordings
+       35.8%  validation  {'w': 40, 'feats': 'shape', 'k': 64}
+       34.9%  validation  {'w': 20, 'feats': 'shape', 'k': 64}
+       34.6%  validation  {'w': 20, 'feats': 'shape', 'k': 256}
+       33.1%  validation  {'w': 10, 'feats': 'shape', 'k': 256}
+       32.9%  validation  {'w': 40, 'feats': 'shape', 'k': 256}
+       32.6%  validation  {'w': 10, 'feats': 'shape', 'k': 64}
+   chosen {'w': 40, 'feats': 'shape', 'k': 64}
+   test, 20 windows: hand-picked 36.1% -> generic 36.5%
+   test, 60 windows: hand-picked 39.8% -> generic 38.9%

@@ -1,0 +1,8 @@
+keyrecs: train 9878 retypes, test 9894, 19 measurements per retype
+       54.1%  validation  {'bands': 4}
+       53.6%  validation  {'bands': 8}
+       45.0%  validation  {'bands': 16}
+   chosen {'bands': 4}
+   test, 1 retype -> generic 41.5%
+   test, 5 retypes -> generic 64.4%
+   hand-picked: 1 retype 45.4%, 5 retypes 68.5%

@@ -1,0 +1,8 @@
+cmu: train 10200 retypes, test 10200, 21 measurements per retype
+       75.3%  validation  {'bands': 8}
+       72.7%  validation  {'bands': 4}
+       63.6%  validation  {'bands': 16}
+   chosen {'bands': 8}
+   test, 1 retype -> generic 73.1%
+   test, 5 retypes -> generic 90.8%
+   hand-picked: 1 retype 74.9%, 5 retypes 90.0%

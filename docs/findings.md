@@ -1562,3 +1562,21 @@ streams; 0.51 / 0.53 with 4 bands. Balanced accuracy 49-55%, i.e. chance. A web 
 differences between people are much bigger than the difference between the groups. Not a failure of the idea for the individual
 (a person's own typing vs their earlier typing is the "who" test, which works), but the pooled-class version needs a
 different design (e.g. each person's change over time, or features that cancel the person's baseline).
+
+## Generic front end (10 Dec 2026, late)
+
+vm/encode.py: three encoders (SymbolEncoder, BandEncoder, WindowEncoder), all fitted on training data only, plus `evaluate`
+and `tune` (grid of settings scored on a validation part of the training data, best one refitted and used once on the test).
+examples/generic_run.py runs the four data sets through it. Test numbers, chosen setting, hand-picked reference:
+
+| data | chosen by the data | generic | hand-picked |
+|---|---|---|---|
+| malware, whole sample / 100 calls | all 314 calls | 43.3% / 39.4% | 43.8% / 37.4% |
+| CMU typing, 1 / 5 retypes | 8 bands | 73.1% / 90.8% | 74.9% / 90.0% |
+| KeyRecs typing, 1 / 5 retypes | 4 bands | 41.5% / 64.4% | 45.4% / 68.5% |
+| WISDM activity, 20 / 60 windows | 40-reading windows, shape features, 64 clusters | 36.5% / 38.9% | 36.1% / 39.8% |
+
+Within a couple of points everywhere. The one miss is KeyRecs: the validation (a person's later retypes, same session) cannot see
+session-to-session drift, so it preferred fewer bands (54.1% vs 53.6% for 8, a tie); hand-picked 8 bands is 4 points better on
+the next session. Validation should take the same kind of split as the test (a later session, unseen people). Window length
+changes what "20 windows" means in seconds (40-reading windows = 40 s); a fixed duration would be fairer. tests/test_encode.py.
