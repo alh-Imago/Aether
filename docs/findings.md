@@ -1245,6 +1245,7 @@ Share of streams right (with offsets cross-fitted from the other test books), me
   each author (letters, essays, travel, speeches) would both test this properly and fix Dickens's weak spot.
 
 ### Twelve more books: Kipling and Dickens non-fiction, and a rerun of everything (10 Dec 2026)
+*(Numbers in this section were made before the apostrophe fix described in the next section. The leave-one-out figures move by one to three points; the genre-swap, stranger and calibration figures move more. Use the corrected ones below.)*
 Books 26-44 came in on 10 Dec. Duplicates (Book 26 = Book 17 Dickens American Notes; Book 25 sent twice; Book 33 = Book 23
 From Sea to Sea; Book 37 = Kim in another edition) were dropped. Added to the tests (32 books now tested, 35 loaded):
 Kipling: Captains Courageous, Life's Handicap, The Kipling Reader (selections), Letters of Travel (1892-1913), Letters of Marque,
@@ -1309,3 +1310,76 @@ why: by source at 1500 words, Poe 94% (all claimed as Defoe), James 63% (Defoe),
   as well as one man's habits.
 - The calibration got looser as the known set grew and more of it was easy (Kipling, Defoe); the stranger share in calibration is now
   small next to the known share. Weighting the calibration strangers up is the obvious next step; not tried.
+
+### Apostrophes, weighted calibration, period, and contemporaries (10 Dec 2026, evening)
+**A tokeniser fault, fixed.** `vm.ingest.words` kept "don't" as one word with a straight apostrophe but split "don’t" into "don" and
+"t" with a curly one. 17 of the 35 books use straight apostrophes, the rest curly (all NLTK texts, Book 14, Aguilar and J. L. Kipling
+straight; the wonders anthology curly), so the known contexts mixed both and a text's apostrophe style leaked into the scores. `words`
+now treats typographic apostrophes as plain ones (tests added; 157 pass). Everything below was rerun on the corrected tokens
+(`examples/score_dump.py` scores every stream against every leave-one-book-out fold once; `examples/calib_analysis.py` and
+`examples/same_era.py` work from that).
+
+**Leave one book out, corrected (32 books).** GloVe 78% / 85% / 89% at 200 / 600 / 1500 words (before 77 / 85 / 87), neighbours
+78 / 83 / 86 (before 76 / 83 / 85). By author at 1500, GloVe: Kipling 98%, Defoe 96%, Dickens 74% (was 69%). By kind: history 100%,
+poetry 100%, novels 96%, stories 92%, travel 77%, essays 74%. So the headline accuracy was not an artefact; the stranger and era
+analyses were more affected. Misses at 1500 (of 60): Pictures from Italy -> Kipling 37; American Notes -> Defoe 20; Reprinted Pieces
+-> Defoe 24, Kipling 13; Uncommercial Traveller -> Defoe 18; Perils -> Defoe 24, Kipling 11.
+
+**Fiction against non-fiction, corrected (1500 words, with offsets, GloVe / neighbours).**
+
+| trained on -> tested on | 160,000-word cap | 25,000-word cap |
+|---|---|---|
+| fiction -> fiction (each book left out) | 89% / 91% | 83% / 85% |
+| non-fiction -> fiction | 82% / 82% | 76% / 75% |
+| fiction -> non-fiction | 82% / 81% | 76% / 75% |
+| non-fiction -> non-fiction (each book left out) | 69% / 66% | 67% / 75% |
+
+This withdraws two earlier statements. The large Dickens gain from matched non-fiction training (50% -> 78%) mostly came from the
+apostrophe fault: corrected, Dickens is 63% fiction-trained and 64% non-fiction-trained at the small cap. And at equal size
+non-fiction training is no better than fiction training on non-fiction (67-75% against 75-76%), and worse at the large cap. Kipling's
+fiction still describes his non-fiction better than his other non-fiction does (87% against 63% at 25,000 words, GloVe). Training on
+the matching kind of text is not a general gain; same-kind fiction -> fiction is simply the easiest case.
+
+**Weighted calibration (`calib_analysis`, 1500-word streams).** Each calibration stranger row counts x times when the clear-best margin
+is chosen (90% of calls right, strangers counted wrong). Test: held-out book's streams and the other half of the stranger sources.
+
+| weight | GloVe: known called / right / strangers claimed | neighbours: known called / right / strangers claimed |
+|---|---|---|
+| known only | 99% / 89% / 89% | 93% / 89% / 71% |
+| x1 (as before) | 77% / 96% / 35% | 78% / 96% / 30% |
+| x3 | 61% / 99% / 18% | 66% / 98% / 9% |
+| x6 | 53% / 100% / 12% | 56% / 99% / 4% |
+| x12 | 43% / 100% / 7% | 48% / 99% / 3% |
+| x24 | 36% / 100% / 4.5% | 42% / 100% / 1.7% |
+
+Share of calls right if known and stranger streams arrived 1:1 (1:5): GloVe 47% (16%) known only, 66% (29%) x1, 77% (40%) x3,
+82% (48%) x6, 89% (62%) x24; neighbours 50% (18%), 69% (33%), 86% (58%), 92% (72%), 96% (83%). Weighting works and gives a dial: x3 to
+x6 keeps about half the known streams with a clear best at 99-100% right and cuts strangers claimed to 4-12%. The neighbour table
+does better here than GloVe (it separates strangers more cleanly). At 600 words (GloVe) x3 calls 32% of known streams, 99% right,
+6% of strangers; at 200 words little is left to call (13% at x3). J. L. Kipling is still claimed as Kipling 38% (GloVe) / 14%
+(neighbours) at x3 and Poe as Defoe 45% / 18%.
+
+**Period (`calib_analysis`, 32 dated stranger sources, 1599-1915).** Defoe about 1722, Dickens about 1850, Kipling about 1900, so with
+these three alone author and period are the same variable. Strangers follow the period: at 1500 words, 47% of stranger streams go to
+the author nearest in time (31% when the years are shuffled; p < 0.001; GloVe), rank correlation of source year with the author's
+period +0.42 (neighbours +0.40, 49% against 32%). Contemporaries of Kipling (13 sources) go to Kipling 43% against 20% for the rest
+(neighbours 50% / 19%); contemporaries of Dickens (15) go to Dickens 39% against 22% (37% / 27%). Examples (GloVe, 1500 words):
+Hawthorne 98% Dickens, Carroll 92%, Aguilar 72-81%, Brown 74%; J. L. Kipling 89% Kipling, Hardy 73%, Bryant 68%, Chesterton 60%,
+Stockton 61%; Shakespeare 64-96% Defoe, the King James Bible 71%. Not everything follows the calendar: Poe 84%, Austen 72-88%, Hogg
+74%, Twain 78% and James 61% go to Defoe, and verse goes to Kipling (Blake 99%, Milton 80%) because his poetry is the only verse in
+the training, so genre as well as period is carried. Within an author, accuracy does not follow the year of the book (rank
+correlations near zero for Dickens and Kipling; Defoe's six books -0.57, too few to read).
+
+**Contemporaries as known authors (`same_era`, 38 books, five contexts: Kipling, Dickens, Defoe, Austen 1811-17, Chesterton 1908-11).**
+At 1500 words, share right with five authors (three authors, same books): Austen 100%, Chesterton 97% (99% neighbours), Defoe 86%
+(90), Kipling 81% (97), Dickens 27% (66). Chesterton is as close in time to Kipling as anything here and is still told apart, but
+18% of Kipling streams now go to Chesterton, and Dickens, the author with the broadest context, loses the most (his streams spread:
+Chesterton 21%, Austen 19%, Defoe 19%, Kipling 15%). Format control: Austen and Chesterton come from NLTK copies, so if the file
+preparation drove their 100% then other NLTK texts would go to them more than texts from the Gutenberg uploads do; the opposite
+happens (31% of NLTK strangers go to Austen or Chesterton, 74% of the others). So a period is not the whole of what is recognised:
+two writers of the same years are separated cleanly, though the engine confuses neighbours in time more than distant ones.
+
+**Reading this.** Period and genre are real components of what the contexts hold, alongside the individual's habits. That is
+consistent with the engine doing what it was built for (what tends to follow what in a body of text), and it means the author
+results should be read as "this author's voice, in their period and genre" rather than the person alone. Cleaner separation of the
+person would need several known authors per period and genre, as Austen and Chesterton begin to give.

@@ -1,6 +1,6 @@
 import unittest
 
-from vm.ingest import names_from, table_text, web_from
+from vm.ingest import names_from, table_text, web_from, words
 
 
 class IngestTests(unittest.TestCase):
@@ -34,6 +34,17 @@ class IngestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WordsTests(unittest.TestCase):
+    def test_straight_and_curly_apostrophes_give_the_same_words(self):
+        straight = "Don't say it's the Dame's fault, o'clock."
+        curly = "Don\u2019t say it\u2019s the Dame\u2019s fault, o\u2019clock."
+        self.assertEqual(words(straight), words(curly))
+        self.assertEqual(words(curly), ["don't", "say", "it's", "the", "dame's", "fault", "o'clock"])
+
+    def test_quotes_around_a_word_are_not_part_of_it(self):
+        self.assertEqual(words("\u2018hello\u2019 and \u201cthere\u201d"), ["hello", "and", "there"])
 
 
 class ContextFileFromTextTests(unittest.TestCase):

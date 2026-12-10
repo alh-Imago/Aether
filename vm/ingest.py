@@ -47,10 +47,16 @@ def web_from(tokens, names, window=1, min_count=2, allow_same=False):
     return web
 
 
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'"})
+
+
 def words(text):
-    """Lower-case words of a text (letters and apostrophes), the tokens the rest of this file counts."""
+    """Lower-case words of a text (letters and apostrophes), the tokens the rest of this file counts. Typographic
+    apostrophes count as plain ones: texts differ in which they use (many Gutenberg files are curly, others straight), and
+    without this "don't" was one word in one file and "don" and "t" in another, which the contexts then learned as a
+    difference between writers."""
     import re
-    return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
+    return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower().translate(_APOSTROPHES))
 
 
 def load_vectors(path, words=None):
