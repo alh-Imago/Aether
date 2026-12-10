@@ -1,0 +1,16 @@
+train 800  test 1273  families Adware 100, Backdoor 100, Downloader 100, Dropper 100, Spyware 100, Trojan 100, Virus 100, Worms 100
+pairs held per family: Adware 1684, Backdoor 1249, Downloader 1356, Dropper 1533, Spyware 1443, Trojan 1451, Virus 1542, Worms 1395
+
+stream 30: right 28.8% (raw 31.6%)
+   Adware 84%   Backdoor 27%   Downloader 37%   Dropper 12%   Spyware 14%   Trojan 31%   Virus 49%   Worms 12%
+
+stream 100: right 33.3% (raw 34.6%)
+   Adware 82%   Backdoor 34%   Downloader 42%   Dropper 31%   Spyware 31%   Trojan 16%   Virus 48%   Worms 18%
+   most common wrong answer per family: Adware->Virus, Backdoor->Adware, Downloader->Adware, Dropper->Adware, Spyware->Adware, Trojan->Adware, Virus->Adware, Worms->Trojan
+
+stream 300: right 38.4% (raw 39.4%)
+   Adware 71%   Backdoor 56%   Downloader 54%   Dropper 34%   Spyware 26%   Trojan 14%   Virus 53%   Worms 22%
+
+stream whole sample: right 41.3% (raw 41.8%)
+   Adware 67%   Backdoor 55%   Downloader 61%   Dropper 36%   Spyware 31%   Trojan 18%   Virus 53%   Worms 27%
+   most common wrong answer per family: Adware->Downloader, Backdoor->Spyware, Downloader->Backdoor, Dropper->Adware, Spyware->Dropper, Trojan->Backdoor, Virus->Adware, Worms->Virus

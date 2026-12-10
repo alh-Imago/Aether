@@ -1527,3 +1527,26 @@ even does not help; it removes accuracy where the big contexts had more to offer
 Dickens's large context loses precision because the 3-bit strength saturates is not supported by this test: cutting his text to a
 tenth hurts much more than the 164,000-word history did. The saturation question needs its own test (finer strengths), and the
 Child's History problem is better read as a register mismatch, not a size one.
+
+## Other kinds of data (10 Dec 2026, night)
+
+Same engine, same pair web and score, three data sets that are not text. Scripts: examples/malware_family.py,
+examples/keystroke_user.py, examples/activity_wisdm.py; raw outputs in docs/other_data/.
+
+**Malware family from Windows API calls** (Mal-API-2019, cleaned copy: 6,361 samples, 8 families, 314 calls, repeats collapsed;
+the supplied train/test split, 1,273 held out). Per-pair score, offsets cross-fitted in the training set.
+All training (families 205-758 samples): 28% right, Adware swallows the rest (smallest web, highest score per pair).
+Equal training (200 per family): 31 / 36 / 36 / 40% for streams of 30 / 100 / 300 calls / whole sample (chance 12.5%).
+100 per family: 29 / 33 / 38 / 41%. Adware 70-90% right, Virus ~55%, Downloader 40-60%, Trojan 10-30%. Weak compared with
+the authors (88%): family labels are loose (many families share the same calls), so a ceiling may be set by the labels.
+
+**Who typed it** (KeyRecs fixed-text, 99 people, one password retyped ~100 times per session). Each retype = hold and
+down-to-down times, 8 equal-use bands each, symbol = (measurement, band). Web from session 1, test on session 2.
+Neighbour pairs: 1 retype 45%, 3 retypes 63%, 5 retypes 68%, 10 retypes 73% (chance 1%). Same symbols without order: 45/61/66/69%.
+Order adds only a few points here: the password is short and fixed, so most of the signal is in the individual timings.
+
+**Which activity** (WISDM phone accelerometer, 51 people, 18 activities, 20 Hz; 17 people never seen in training).
+Windows of 20 readings (1 s) -> features -> k-means symbols fitted on training people; pairs of neighbouring symbols per activity.
+Movement-only features ("shape"): K=64 36% / 38% (20 / 60 s), K=256 36% / 40%; chance 5.6%. Orientation + movement ("both"): 25-30%.
+Same symbols without order: 22% at K=64, 36% at K=256: order helps most when the alphabet is small (K=16: 20% vs 13%).
+Hard activities are the eating ones (soup, chips, pasta, sandwich) that look alike on a wrist-less phone; not yet broken down.

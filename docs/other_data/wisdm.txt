@@ -1,0 +1,13 @@
+people 51 (test 17)  activities 18  recordings 910  windows 239729
+both  K=16  pairs   20 windows  16.4%   60 windows  18.1%   (chance 5.6%)
+both  K=16  single  20 windows  15.7%   60 windows  15.5%   (chance 5.6%)
+both  K=64  pairs   20 windows  25.1%   60 windows  25.3%   (chance 5.6%)
+both  K=64  single  20 windows  20.0%   60 windows  20.2%   (chance 5.6%)
+both  K=256 pairs   20 windows  28.9%   60 windows  30.3%   (chance 5.6%)
+both  K=256 single  20 windows  27.6%   60 windows  27.8%   (chance 5.6%)
+shape K=16  pairs   20 windows  19.7%   60 windows  20.8%   (chance 5.6%)
+shape K=16  single  20 windows  13.1%   60 windows  13.2%   (chance 5.6%)
+shape K=64  pairs   20 windows  35.9%   60 windows  38.4%   (chance 5.6%)
+shape K=64  single  20 windows  22.0%   60 windows  22.3%   (chance 5.6%)
+shape K=256 pairs   20 windows  36.1%   60 windows  39.8%   (chance 5.6%)
+shape K=256 single  20 windows  35.8%   60 windows  36.6%   (chance 5.6%)
