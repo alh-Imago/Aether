@@ -30,7 +30,11 @@ def main(out, vector_file=None):
     text = {n: body(glob.glob(U + "*" + p[2] + "*")[0]) for n, p in ALL.items()}
     allwords = [w for t in text.values() for w in t]
     vec = load_vectors(vector_file, set(allwords)) if vector_file else None
-    names, aliases, other = concepts_from(allwords, vectors=vec)
+    # TABLE=own:clusters:vocab for a wider table (examples/scale_tests.py); SMOOTHV = the vocabulary size the score's smoothing
+    # assumes (default: the number of concepts, as before)
+    opts = dict(zip(("own", "clusters", "vocab"), map(int, os.environ["TABLE"].split(":")))) if os.environ.get("TABLE") else {}
+    names, aliases, other = concepts_from(allwords, vectors=vec, limit=65535, **opts)
+    smooth_vocab = int(os.environ.get("SMOOTHV", len(names)))
     cmap = lambda ts: [concept_of(t, names, aliases, other) for t in ts]
     mapped = {n: cmap(ts) for n, ts in text.items()}
     lines = open(glob.glob(U + "15304a71*")[0], errors="replace").read().split("\n")
@@ -50,7 +54,7 @@ def main(out, vector_file=None):
              for n in BOOKS for L in lens}
     strange = {(n, L): [pairs_of(t[s:s + L]) for s in (rng.randrange(len(t) - L) for _ in range(sper))]
                for n, t in sources for L in lens}
-    score = lambda webs, pairs: {a: web_score(webs[a], pairs, len(names), total=webs[a + "#"]) for a in AUTHORS}
+    score = lambda webs, pairs: {a: web_score(webs[a], pairs, smooth_vocab, total=webs[a + "#"]) for a in AUTHORS}
     own, fold = {}, {}
     for i, held in enumerate(BOOKS):
         webs = {a: web_from([t for n, ts in mapped.items() if ALL[n][0] == a and usable(n, held) for t in ts], names, 1, 2)

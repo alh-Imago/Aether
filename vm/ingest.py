@@ -109,7 +109,7 @@ def _kmeans(points, width, k, iterations, seed):
         C = X[[at[w] for w in pick]].copy()
         lab = None
         for _ in range(iterations):
-            lab = (X @ C.T).argmax(axis=1)
+            lab = np.concatenate([(X[a:a + 4096] @ C.T).argmax(axis=1) for a in range(0, len(words), 4096)])
             for j in range(k):
                 member = X[lab == j]
                 if len(member):
@@ -140,8 +140,9 @@ def _kmeans(points, width, k, iterations, seed):
     return label
 
 
-def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterations=12, seed=0, vectors=None):
-    """Map a whole vocabulary onto at most 255 concepts (the table is 8 bits).
+def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterations=12, seed=0, vectors=None, limit=255):
+    """Map a whole vocabulary onto at most `limit` concepts (255 by default: the table is 8 bits; examples/table_width.py
+    tries wider tables, up to 65535 for 16 bits).
 
     The `own` commonest words are concepts of their own. The next words, down to the `vocab` commonest, are
     grouped into `clusters` concepts. Without `vectors` the grouping is by what stands just before and just
@@ -152,8 +153,8 @@ def concepts_from(tokens, own=100, clusters=98, vocab=4000, context=200, iterati
     and its commonest word. Returns (names {concept: number}, aliases {word: concept}, other concept).
     Words that are concepts themselves are not in aliases."""
     from math import sqrt
-    if own < 0 or clusters < 0 or own + clusters + 1 > 255:
-        raise ValueError("own words, clusters and the catch-all concept must fit 255 numbers")
+    if own < 0 or clusters < 0 or own + clusters + 1 > limit:
+        raise ValueError(f"own words, clusters and the catch-all concept must fit {limit} numbers")
     count = Counter(tokens)
     common = [t for t, _ in count.most_common(vocab)]
     own_words, rest = common[:own], common[own:]

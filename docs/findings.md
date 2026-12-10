@@ -1383,3 +1383,65 @@ two writers of the same years are separated cleanly, though the engine confuses 
 consistent with the engine doing what it was built for (what tends to follow what in a body of text), and it means the author
 results should be read as "this author's voice, in their period and genre" rather than the person alone. Cleaner separation of the
 person would need several known authors per period and genre, as Austen and Chesterton begin to give.
+
+### How much text per author, and how wide the table should be (10 Dec 2026, evening)
+Scripts: `examples/scale_tests.py` (`curve`, `width`, `clean`), `examples/score_dump.py` (now takes `TABLE=own:clusters:vocab` and
+`SMOOTHV=`), `concepts_from(..., limit=)` (default 255; the width test uses 65535). Same 32 books, three authors, same streams,
+cross-fitted offsets as the leave-one-book-out test; GloVe table; share right averaged over books.
+
+**Learning curve (every author's context capped at the same number of words, random 2,000-word pieces, two draws averaged).**
+
+| words per author | 600-word streams | 1500-word streams | Dickens at 1500 |
+|---|---|---|---|
+| 10,000 | 63.9% | 69.1% | 50% |
+| 25,000 | 69.3% | 77.1% | 60% |
+| 50,000 | 75.9% | 82.2% | 65% |
+| 100,000 | 78.7% | 86.2% | 69% |
+| 200,000 | 79.6% | 87.0% | 70% |
+| 400,000 | 81.1% | 87.0% | 70% |
+| all (Kipling 1.08M, Dickens 1.58M, Defoe 0.42M) | 84.1% | 88.1% | 72% |
+
+Accuracy at 1500 words climbs steeply to about 100,000 words per author (+17 points from 10,000) and is nearly flat after 200,000
+(+1 more at the full text). At 600 words it keeps rising slowly. Dickens, the varied author, is the one still gaining. More text of
+the same kind has diminishing returns in this table; breadth (more genres, more authors) is where the unexplored gain is.
+
+**Table width, 8 bits to 16 bits (`width`, `clean`).** Concepts = own commonest words + k-means clusters of the rest of the vocabulary
+(GloVe) + the catch-all. The first run built the table from all the text, including the held-out book; `clean` repeats it with
+the table built from one half of the books and the other half tested (the table never sees the tested book; a word it has not
+seen goes to the catch-all), then swapped. The clean results are the ones to use; the leak turned out to be small.
+
+| concepts (bits) | share right, 1500 words, clean, smoothing as at 200 | 600 words | pairs held per context | share of grid used | stream pairs the right web has seen |
+|---|---|---|---|---|---|
+| 199 (8) | 88.8% | 84.5% | 22,900 | 58% | 97% |
+| 1,201 (11) | 96.0% | 92.2% | 73,200 | 5.1% | 83% |
+| 5,001 own words (13) | 98.9% | 96.0% | 82,000 | 0.33% | 72% |
+| 6,501 (13) | 98.3% | 94.9% | 94,600 | 0.22% | 70% |
+| 11,001 (14) | 98.6% | 96.6% | 98,800 | 0.08% | 66% |
+| 20,001 own words (15) | 99.0% | 97.0% | 100,200 | 0.025% | 63% |
+| about 38,000, every word its own concept (16) | 99.2% | 97.5% | 100,800 | 0.007% | 60% |
+
+(Pairs held, grid share and coverage are from the first run; the clean run agrees within a few points.) By author at 1,500 words with
+the widest tables: Kipling 100%, Defoe 99-100%, Dickens 97-98% (8 bits: 99, 95, 73).
+- A wider table does give much finer recognition: 88.8% to 98-99% on the same books, and Dickens, the weakest author, goes from 73%
+  to 97-98%. Most of that arrives by 1,200 to 6,500 concepts; going on to 16 bits adds about a point.
+- Sparsity is real and measured: the share of the n x n grid in use falls from 58% to 0.007%, and 62-69% of the distinct pairs in the
+  text are seen only once. Coverage (the share of a stream's pairs its true author's web has seen) falls from 97% to 57-60%. It did
+  not detract from recognition, because a pair that is seen is strong evidence and a pair that is not is simply uninformative. The
+  number of pairs a context actually holds levels off at about 100,000 whatever the width, because it is limited by the amount of text
+  (about 1 million words per author), not by the table. Keeping the pairs seen once (min_count 1) adds 0 to 1 point and costs three times the pairs.
+- A condition: the score's smoothing term (`SMOOTH * vocab * vocab` in `vm/scoring.py`) grows with the number of concepts. Left to
+  grow, a wider table gives only 88% to 91-94% (the unseen-pair floor swamps the web's total). Fixed at what a 200-concept table
+  would use, it gives the numbers above. The code still passes the table size, so a wide table needs that changed (or `vocab`
+  given as a constant). Offsets hide part of this effect, which is why the raw (uncalibrated) scores of the first run look so poor.
+
+**Strangers with a wider table (13-bit table, 6,501 concepts, 1,500-word streams, weighted calibration).** Closed-set recognition is
+near perfect, but strangers are only somewhat better rejected: x6 weight calls 58% of known streams at 100% right and claims 8.8% of
+strangers (8 bits: 53% / 100% / 11.5%); x12 38% / 100% / 2.4% (8 bits 43% / 100% / 7.3%). Poe is no longer claimed (0% at x3; was
+45%), but J. L. Kipling is claimed more at x6 (38% against 28%). At 600 words x6 calls 21% and claims 1.2% of strangers. The era effect is
+still there (nearest-in-time 57% against 41% shuffled). So width buys finer discrimination among the known authors; it does not by
+itself solve "none of these".
+
+**Memory, an estimate not a measurement.** At about 100,000 pairs per context, a sparse store needs each pair's two concept numbers
+and a 3-bit strength: 100,000 x (2 x 13 + 3) is 2.9 Mbit per context at 13 bits, 3.5 Mbit at 16 bits. A dense table is out of the
+question beyond about 11 bits (65,535 x 65,535 pairs x 3 bits is 1.6 GB). Three authors at 16 bits is about 10 Mbit, which is in the range of a
+Kintex-7 325T's block RAM (16 Mbit) but not of the Tang Nano.
