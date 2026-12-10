@@ -1475,3 +1475,11 @@ Austen 0.73M, Twain 0.61M, Doyle 0.56M, Defoe 0.43M, Chesterton 0.21M, Stevenson
   Defoe (50%, same years and same travel satire), Fielding's satire to Swift (40%), and Dickens's *Pictures from Italy* to Kipling (47%,
   travel). The engine learns "this kind of writing in this kind of period" and the author with the most similar writing wins.
 - Austen and Chesterton, the two with their own period and manner, are separated perfectly at 1500 words.
+
+**Four more books (Books 69, 70, 71, 74: Swift's *Tale of a Tub*, Fielding's *Joseph Andrews* vol. 1, Twain's *A Tramp Abroad*,
+Stevenson's *In the South Seas*; 72 and 73 were copies of 51 and 55) — rerun, 13 bits, 60 tested books.** 600 words 80.6%, 1500 words
+85.5% (was 79.2% and 84.1%). By author at 1500 words: Austen 100, Chesterton 100, Twain 95 (was 92), Kipling 92, Swift 88 (75), Doyle 82,
+Defoe 81 (87), Fielding 78 (66), Dickens 74 (70), Stevenson 61 (65). Travel 82% (76), novels 88%, essays 82%, history 18%. The authors
+that gained are the ones that gained most text (Swift +46,000 words, Fielding +65,000, Twain +160,000); Stevenson, who gained a travel
+book of 105,000 words, did not (61%): *Treasure Island* still goes to Kipling (55%) and *Jekyll and Hyde* to Doyle (30%) and Chesterton
+(22%). Military history is still the clearest subject effect: *Irish Guards* 2% right, 97% to Doyle; *Great Boer War* 33%, 58% to Kipling.
