@@ -3,7 +3,7 @@
 The leave-one-book-out test of examples/lobo_test.py with seven more known authors: Twain, Stevenson, Swift, Fielding, Conan
 Doyle, Austen and Chesterton, beside Kipling, Dickens and Defoe. The new books are in a folder given by NEWBOOKS (default
 /tmp/b45: "Book 45.txt" ... "Book 68.txt", Gutenberg files), Austen's three older books and Chesterton's three come from the NLTK
-Gutenberg copies. Book 50 (a list of timestamps), Book 64 (98% of it is inside Book 61) and Books 72, 73, 78, 80 (copies of 51, 55, 63 and Irish Guards) are left out.
+Gutenberg copies. Book 50 (a list of timestamps), Book 64 (98% of it is inside Book 61) and Books 72, 73, 78, 80, 81, 82 (copies of 51, 55, 63, Irish Guards, American Notes and Reprinted Pieces) are left out.
 Each fold holds one book out, builds all ten contexts from the other books (books that share passages with it are left out
 too), and scores 60 streams cut from the held-out book against all ten. Offsets are cross-fitted from the other held-out
 books as before. CONFIG=8bit (the 199-concept table) or 13bit (500 own + 6000 clusters, smoothing fixed as at 200 concepts).
@@ -33,6 +33,8 @@ NEWBOOK = {
     "Virginibus Puerisque": ("Stevenson", "essays", 54), "Across the Plains": ("Stevenson", "essays", 55), "In the South Seas": ("Stevenson", "travel", 74),
     "Kidnapped": ("Stevenson", "novel", 75), "Catriona": ("Stevenson", "novel", 76), "Travels with a Donkey": ("Stevenson", "travel", 77),
     "Gulliver": ("Swift", "novel", 56), "Drapier Letters": ("Swift", "essays", 57), "Tale of a Tub": ("Swift", "essays", 69),
+    "Childs History of England": ("Dickens", "history", 83),
+    "Humble Proposal": ("Defoe", "essays", 84), "Seasonable Warning": ("Defoe", "essays", 85),
     "Journey to the Next World": ("Fielding", "stories", 58), "Fielding Works 12": ("Fielding", "plays", 59), "Joseph Andrews": ("Fielding", "novel", 70),
     "Adventures of Sherlock Holmes": ("Doyle", "stories", 60), "Memoirs of Sherlock Holmes": ("Doyle", "stories", 61),
     "Hound of the Baskervilles": ("Doyle", "novel", 62), "Great Boer War": ("Doyle", "history", 63), "Lost World": ("Doyle", "novel", 65), "Memories and Adventures": ("Doyle", "memoir", 79),
@@ -102,7 +104,7 @@ def main(vector_file, out):
     for n, (a, g, src) in REG.items():
         text[n] = body(glob.glob(U + "*" + src[1] + "*")[0]) if src[0] == "old" else read_text(src)
     tested = [n for n in REG if (n in OLD_BOOKS) or (n in NEWBOOK) or (n in NLTKBOOK)]
-    tested = [n for n in tested if len(text[n]) >= 20000]
+    tested = [n for n in tested if len(text[n]) >= 20000 and n not in os.environ.get("TRAINONLY", "").split(";")]
     allwords = [w for t in text.values() for w in t]
     vec = load_vectors(vector_file, set(allwords))
     opts = {"own": 500, "clusters": 6000, "vocab": 40000} if config == "13bit" else {}

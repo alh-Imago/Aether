@@ -1494,3 +1494,16 @@ essays 73%, history 49% (was 18%). The one history still wrong is *Irish Guards*
 from Italy* 43% and *American Notes* 47%, Defoe-like *Gulliver* 58% (42% to Defoe). Adding an author's own other books of the same sort
 (novels, adventure) is what moved Stevenson and Doyle, in line with the learning curve: amount and breadth of text per author, not table
 size, is now the lever.
+
+**Books 83-85 (Dickens's *A Child's History of England*; two short Defoe pamphlets, *An Humble Proposal* 14,000 words and *A Seasonable
+Warning* 6,000; Books 81 and 82 were copies of *American Notes* and *Reprinted Pieces*), 13 bits.** Three runs at 1500 words:
+all three added and the history tested 84.8%; the history used for training only 86.4%; before any of the three 87.3%.
+- The Defoe pamphlets (20,000 words, 4.5% more text) are worth little but cost nothing: Defoe 82% -> 84%, which is within the noise
+  of three books. They are too short to be tested (training only). More Defoe of book length is what Defoe needs.
+- *A Child's History of England* is read as Swift (53%), Kipling (18%) and Defoe (13%): 5% right as a test book. Dickens has no other history,
+  so the subject and the old-fashioned narrative of kings and wars point elsewhere. Worse, putting it into Dickens's training pulls the
+  other eleven Dickens books from 75% to 68% (Dickens context 1.62M -> 1.78M words), and *Drood* and *Nickleby* now drift to Austen
+  (23%, 28%). So here more text from the right author made that author harder to recognise, which the learning curve did not show
+  for typical text. Likely candidate (not tested): the web keeps a count only as a 3-bit log strength (1 to 7, saturating at 64 sightings),
+  and Dickens's context is the largest, so adding a different kind of text moves the common pairs it saturates on without sharpening
+  the rare ones. A finer strength, or a cap on the words per context, is the thing to try.
