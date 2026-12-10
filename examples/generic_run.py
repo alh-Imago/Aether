@@ -117,9 +117,65 @@ def wisdm():
         say("   test, %s -> generic %.1f%%" % (ref, 100 * acc))
 
 
-if __name__ == "__main__":
-    which = sys.argv[1]
+def _line(name, r):
+    return "   %-7s known called %5.1f%%, of those right %5.1f%%, strangers claimed %5.1f%%   (known vs stranger ROC area %.3f)" % (
+        name, 100 * r["known_called"], 100 * r["called_right"], 100 * r["strangers_claimed"], r["auc"])
+
+
+def strangers_run(which):
+    from vm.encode import strangers
     if which == "malware":
+        d = "/tmp/mal2"
+        z = np.load(os.path.join(d, "malapi_sequences.npz"))
+        ids, off, lab = z["ids"], z["offsets"], z["labels"]
+        names = {i: n for i, n in enumerate(sorted(json.load(open(os.path.join(d, "summary.json")))["malapi"]["class_counts"]))}
+        item = lambda i: (names[int(lab[i])], ids[off[i]:off[i + 1]].tolist())
+        sp = json.load(open(os.path.join(d, "splits.json")))["classifier"]
+        train, test = [item(i) for i in sp["train"]], [item(i) for i in sp["test"]]
+        say("malware: each family in turn is the stranger (8 rounds), calibration on another family")
+        for nm, r in strangers(lambda: SymbolEncoder(top=314), train, test, 8, cap=200).items():
+            say(_line(nm, r))
+    elif which == "wisdm":
+        d = "/tmp/har/wisdm-dataset/wisdm-dataset/raw/phone/accel"
+        items = []
+        for f in sorted(glob.glob(os.path.join(d, "*.txt"))):
+            df = pd.read_csv(f, header=None, names=["p", "a", "t", "x", "y", "z"], dtype={"z": str})
+            df["z"] = df["z"].str.rstrip(";").astype(float)
+            for a, g in df.groupby("a"):
+                if len(g) >= 400:
+                    items.append((int(g["p"].iloc[0]), a, g[["x", "y", "z"]].to_numpy()))
+        people = sorted({p for p, _, _ in items})
+        test_p = set(people[2::3])
+        train = [(a, v) for p, a, v in items if p not in test_p]
+        test = [(a, v) for p, a, v in items if p in test_p]
+        say("wisdm: 18 activities dealt into 6 groups of 3 strangers; unseen people; 60 windows of 20 readings, movement-only, 64 clusters")
+        for nm, r in strangers(lambda: WindowEncoder(w=20, feats="shape", k=64), train, test, 6, piece=60, draws=20, keep_repeats=True).items():
+            say(_line(nm, r))
+    else:
+        import csv
+        path, tag, split = ("/tmp/keyrecs/fixed-text.csv", "keyrecs", lambda r: 1 if r[1] == "1" else 2) if which == "keyrecs" else (
+            "/tmp/5832ad43-archive4/DSL-StrongPasswordData.csv", "cmu", lambda r: 1 if int(r[1]) <= 4 else 2)
+        rows = list(csv.reader(open(path)))
+        head, rows = rows[0], rows[1:]
+        if tag == "cmu":
+            cols = [i for i, h in enumerate(head) if h.startswith("H.") or h.startswith("DD.")]
+            bands = 8
+        else:
+            cols = [i for i, h in enumerate(head) if h.startswith("DD.") or (h.startswith("DU.") and h.split(".")[1] == h.split(".")[2])]
+            bands = 8
+        data = [(r[0], [float(r[i]) for i in cols], split(r)) for r in rows]
+        train = [(p, v) for p, v, s in data if s == 1]
+        test = [(p, v) for p, v, s in data if s == 2]
+        say("%s: people dealt into 5 groups (about %d strangers each), 5 retypes added together, %d bands" % (tag, len({p for p, _ in train}) // 5, bands))
+        for nm, r in strangers(lambda: BandEncoder(bands), train, test, 5, group=5).items():
+            say(_line(nm, r))
+
+
+def main():
+    which = sys.argv[1]
+    if len(sys.argv) > 3 and sys.argv[3] == "strangers":
+        strangers_run(which)
+    elif which == "malware":
         malware()
     elif which == "keyrecs":
         typing("/tmp/keyrecs/fixed-text.csv", "keyrecs", lambda r: 1 if r[1] == "1" else 2)
@@ -130,3 +186,7 @@ if __name__ == "__main__":
     elif which == "wisdm":
         wisdm()
     open(sys.argv[2], "w").write("\n".join(LINES) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,3 @@
+keyrecs: people dealt into 5 groups (about 19 strangers each), 5 retypes added together, 8 bands
+   best    known called  41.7%, of those right  87.0%, strangers claimed  15.9%   (known vs stranger ROC area 0.725)
+   margin  known called  48.9%, of those right  94.7%, strangers claimed  13.3%   (known vs stranger ROC area 0.724)

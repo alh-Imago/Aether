@@ -1,0 +1,3 @@
+wisdm: 18 activities dealt into 6 groups of 3 strangers; unseen people; 60 windows of 20 readings, movement-only, 64 clusters
+   best    known called   8.5%, of those right  55.7%, strangers claimed   7.5%   (known vs stranger ROC area 0.463)
+   margin  known called  23.5%, of those right  76.6%, strangers claimed  19.4%   (known vs stranger ROC area 0.502)

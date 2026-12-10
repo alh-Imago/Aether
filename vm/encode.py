@@ -150,3 +150,82 @@ def tune(make, grid, train, val, **kw):
         table.append((acc, setting))
     table.sort(key=lambda t: -t[0])
     return table[0][1], table
+
+
+def _quantile(v, q):
+    v = sorted(v)
+    return v[min(len(v) - 1, int(q * len(v)))]
+
+
+def _auc(pos, neg):
+    """Chance that a random `pos` value is above a random `neg` value (ties count half)."""
+    s = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg], key=lambda t: t[0])
+    rank, i = {}, 0
+    while i < len(s):
+        j = i
+        while j + 1 < len(s) and s[j + 1][0] == s[i][0]:
+            j += 1
+        rank[s[i][0]] = (i + j) / 2 + 1
+        i = j + 1
+    r = sum(rank[v] for v in pos)
+    return (r - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+
+
+def strangers(make, train, test, folds, piece=None, draws=10, cap=None, keep_repeats=False, group=1, claim=0.10, seed=1):
+    """The "none of these" test.  The classes are dealt into `folds` groups.  For each group S (the strangers) another group C
+    (calibration strangers) is also held out; the encoder and webs are built from the remaining KNOWN classes only.  A stream is
+    "claimed" when its statistic is at or above the level that only `claim` of the C streams reach, so the level is set without
+    ever seeing S.  Two statistics: `best` = the best per-pair score (does it fit anything?) and `margin` = best minus second
+    best (does one class stand out?).  `group` > 1 adds that many streams of one class together before scoring (retypes).
+    Returns a dict of totals: known called, called right, strangers claimed, and the area under the ROC for known vs stranger."""
+    classes = sorted({l for l, _ in train})
+    rng = random.Random(seed)
+    tot = {s: {"known": [], "str": [], "right": []} for s in ("best", "margin")}
+    aucs = {"best": [], "margin": []}
+    for k in range(folds):
+        S = set(classes[k::folds])
+        C = set(classes[(k + 1) % folds::folds]) - S
+        known = [c for c in classes if c not in S and c not in C]
+        ktrain = [(l, r) for l, r in train if l in known]
+        enc = make().fit([r for _, r in ktrain])
+        webs = webs_from([enc.encode(r) for _, r in ktrain], [l for l, _ in ktrain], enc.n, cap, keep_repeats)
+
+        def stream_scores(items):
+            by = {}
+            for l, r in items:
+                s = enc.encode(r)
+                if piece is None:
+                    cuts = [s]
+                elif len(s) <= piece:
+                    continue
+                else:
+                    cuts = [s[st:st + piece] for st in (rng.randrange(len(s) - piece) for _ in range(draws))]
+                for c in cuts:
+                    by.setdefault(l, []).append(scores(webs, c, enc.n, keep_repeats))
+            out = []
+            for l, lst in by.items():
+                rng.shuffle(lst)
+                for i in range(0, len(lst) - group + 1, group):
+                    out.append((l, {w: sum(x[w] for x in lst[i:i + group]) for w in webs}))
+            return out
+
+        def stats(sc):
+            v = sorted(sc.values(), reverse=True)
+            return {"best": v[0], "margin": v[0] - v[1]}
+
+        calib = [stats(sc) for _, sc in stream_scores([(l, r) for l, r in train if l in C])]
+        kn = [(l, sc) for l, sc in stream_scores([(l, r) for l, r in test if l in known])]
+        st = [stats(sc) for _, sc in stream_scores([(l, r) for l, r in test if l in S])]
+        for name in ("best", "margin"):
+            thr = _quantile([c[name] for c in calib], 1 - claim)
+            ks = [(l, sc, stats(sc)[name]) for l, sc in kn]
+            tot[name]["known"] += [v >= thr for _, _, v in ks]
+            tot[name]["right"] += [max(sc, key=sc.get) == l for l, sc, v in ks if v >= thr]
+            tot[name]["str"] += [s[name] >= thr for s in st]
+            aucs[name].append(_auc([v for _, _, v in ks], [s[name] for s in st]))
+    res = {}
+    for name in ("best", "margin"):
+        t = tot[name]
+        res[name] = {"known_called": sum(t["known"]) / len(t["known"]), "called_right": sum(t["right"]) / max(1, len(t["right"])),
+                     "strangers_claimed": sum(t["str"]) / len(t["str"]), "auc": sum(aucs[name]) / len(aucs[name])}
+    return res

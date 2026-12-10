@@ -1,0 +1,3 @@
+cmu: people dealt into 5 groups (about 10 strangers each), 5 retypes added together, 8 bands
+   best    known called  60.2%, of those right  98.1%, strangers claimed  15.3%   (known vs stranger ROC area 0.857)
+   margin  known called  66.5%, of those right  99.5%, strangers claimed  14.8%   (known vs stranger ROC area 0.853)

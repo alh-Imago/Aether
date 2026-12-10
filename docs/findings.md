@@ -1580,3 +1580,23 @@ Within a couple of points everywhere. The one miss is KeyRecs: the validation (a
 session-to-session drift, so it preferred fewer bands (54.1% vs 53.6% for 8, a tie); hand-picked 8 bands is 4 points better on
 the next session. Validation should take the same kind of split as the test (a later session, unseen people). Window length
 changes what "20 windows" means in seconds (40-reading windows = 40 s); a fixed duration would be fairer. tests/test_encode.py.
+
+## Strangers on the other data (10 Dec 2026, 23:30)
+
+vm/encode.strangers: classes dealt into groups; for each group S (strangers) a second group C is held out to set the
+level (only 10% of C's streams may reach it, so the level never sees S); the encoder and webs use the remaining known classes only.
+Two statistics: `best` (best per-pair score) and `margin` (best minus second best). Unseen people for WISDM; held-out
+session for typing. Text reference (authors, 13-bit, stranger weight x6): 58% called, 100% right, 8.8% strangers claimed.
+
+| data | statistic | known called | of those right | strangers claimed | ROC area |
+|---|---|---|---|---|---|
+| CMU typing (5 retypes, ~10 strangers per round) | margin | 66.5% | 99.5% | 14.8% | 0.853 |
+| | best | 60.2% | 98.1% | 15.3% | 0.857 |
+| KeyRecs typing (5 retypes, ~19 strangers per round) | margin | 48.9% | 94.7% | 13.3% | 0.724 |
+| | best | 41.7% | 87.0% | 15.9% | 0.725 |
+| Malware families (one stranger family per round) | best | 18.2% | 61.0% | 10.7% | 0.603 |
+| WISDM activities (3 strangers per round, 60 windows) | margin | 23.5% | 76.6% | 19.4% | 0.502 |
+
+Typing behaves like the authors: what it claims is right nearly every time, and about 85% of strangers are refused (set 10%,
+reached 13-16% because the level is set on different people). Malware and activity cannot tell a stranger from a known class
+(ROC 0.46-0.60): their recognition is already weak, and a new family/activity looks like the known ones.
