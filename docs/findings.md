@@ -1157,3 +1157,34 @@ calibration calls then 31 test calls, 15 right; at 400 no lead reached the targe
   streams called. Precision on the test mix (known + strangers together) is lower than the 90% aimed for.
 - Next: more, and more varied, training books per author (a context built from the author's range, not four books), and
   more held-out books per author, so that a test result is not one book per author.
+
+### Leave one book out, 21 books (10 Dec 2026)
+`python3 -m examples.lobo_test [glove100.gz]` (host side). Kipling 7 books (Jungle Book, Just So, Puck, Kim, The Day's Work,
+From Sea to Sea, Verses), Dickens 8 (Copperfield, Great Expectations, Christmas Carol, Drood, Two Cities, Nickleby, American
+Notes, Reprinted Pieces), Defoe 6 (Crusoe, Moll Flanders, History of the Devil, Sheppard, Atalantis Major, Dickory Cronke);
+2.4 million words, licence text stripped. For each book in turn the author's context is built from the author's other
+books; 60 random streams of the held-out book are matched against the three authors. Offsets are cross-fitted (those for a
+held-out book come from the other books' streams). Share right, with offsets, mean over each author's books:
+
+| table | stream | Kipling | Dickens | Defoe | all 21 books |
+|---|---|---|---|---|---|
+| GloVe | 200 words | 88% | 59% | 93% | 78% |
+| GloVe | 600 | 95% | 62% | 96% | 82% |
+| GloVe | 1500 | 96% | 68% | 98% | 86% |
+| neighbours | 200 | 90% | 60% | 91% | 79% |
+| neighbours | 600 | 97% | 65% | 94% | 84% |
+| neighbours | 1500 | 98% | 68% | 98% | 86% |
+
+By kind of book (GloVe, 1500 words): novels 94%, stories 92%, poetry 100% (Kipling's Verses), essays 70%, travel 49%.
+- Over many books the picture is clearer than with one test book each: Kipling and Defoe are recognised at 95-98% from 600
+  words, whatever kind of book is held out (even Kipling's travel letters and Defoe's History of the Devil).
+- Dickens is the weak author, and the failures are specific: Christmas Carol (36/60 at 1500), American Notes (7/60 or 0/60)
+  and Reprinted Pieces (8/60 or 7/60) against 54-60/60 for his novels. His context is built almost wholly from novels, so
+  non-fiction and short pieces look like someone else's. Where each of those streams goes was not looked at.
+- The two tables are level here (86% each at 1500): the vector table gives no gain over neighbour clusters on this
+  author task (as before), and both are far above a bare majority guess (33%).
+- Offsets matter a lot for Dickens: raw top scores get his novels 17-58 of 60 and American Notes 0-3, with offsets 33-60.
+- The single-book results earlier in this file (Two Cities 52/100, Sheppard flipping) were low because of the book, not the
+  method: averaged over the author's books and with cross-fitted offsets the same method reaches 86% at 1500 words.
+- Next: a clear best calibrated in this leave-one-book-out setting (and with strangers), and Dickens contexts that include
+  non-fiction (more of his essays/travel, if you have them).
