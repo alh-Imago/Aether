@@ -1,0 +1,13 @@
+people 51  measurements per retype 21  bands 8  symbols 168  retypes train 10200 test 10200
+
+neighbour pairs:
+    1 retypes:  74.9% of 2040 streams right (chance 2.0%)
+    3 retypes:  87.3% of 2040 streams right (chance 2.0%)
+    5 retypes:  90.0% of 2040 streams right (chance 2.0%)
+   10 retypes:  93.2% of 2040 streams right (chance 2.0%)
+
+single symbols (no order):
+    1 retypes:  73.6% of 2040 streams right (chance 2.0%)
+    3 retypes:  87.0% of 2040 streams right (chance 2.0%)
+    5 retypes:  89.6% of 2040 streams right (chance 2.0%)
+   10 retypes:  93.2% of 2040 streams right (chance 2.0%)

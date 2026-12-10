@@ -24,9 +24,13 @@ from vm.scoring import web_score
 def load(path):
     rows = list(csv.reader(open(path)))
     head, rows = rows[0], rows[1:]
-    cols = [i for i, h in enumerate(head) if (h.startswith("DD.")) or (h.startswith("DU.") and h.split(".")[1] == h.split(".")[2])]
+    if head[3].startswith("H."):               # CMU benchmark (DSL-StrongPasswordData): hold H.x, down-down DD.x.y, sessions 1-8
+        cols = [i for i, h in enumerate(head) if h.startswith("H.") or h.startswith("DD.")]
+        ses = ["1" if int(r[1]) <= 4 else "2" for r in rows]      # train on sessions 1-4, test on 5-8
+    else:                                       # KeyRecs fixed text: two sessions
+        cols = [i for i, h in enumerate(head) if (h.startswith("DD.")) or (h.startswith("DU.") and h.split(".")[1] == h.split(".")[2])]
+        ses = [r[1] for r in rows]
     who = [r[0] for r in rows]
-    ses = [r[1] for r in rows]
     X = np.array([[float(r[i]) for i in cols] for r in rows])
     return head, cols, who, ses, X
 

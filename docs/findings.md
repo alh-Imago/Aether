@@ -1550,3 +1550,15 @@ Windows of 20 readings (1 s) -> features -> k-means symbols fitted on training p
 Movement-only features ("shape"): K=64 36% / 38% (20 / 60 s), K=256 36% / 40%; chance 5.6%. Orientation + movement ("both"): 25-30%.
 Same symbols without order: 22% at K=64, 36% at K=256: order helps most when the alphabet is small (K=16: 20% vs 13%).
 Hard activities are the eating ones (soup, chips, pasta, sandwich) that look alike on a wrist-less phone; not yet broken down.
+
+**CMU benchmark** (DSL-StrongPasswordData, 51 people, 400 retypes of one password, train sessions 1-4, test 5-8, hold and
+down-down times in 8 bands): 1 retype 74.9%, 3 retypes 87.3%, 5 retypes 90.0%, 10 retypes 93.2% (chance 2%). Without order
+73.6 / 87.0 / 89.6 / 93.2%. As with KeyRecs, order adds almost nothing on a short fixed string.
+
+**Parkinson's from free typing** (Tappy, 102 people with >=5,000 clean keystrokes: 76 Parkinson's, 26 not; 2.7 million
+keystrokes; 5-fold by person, equal keystrokes per class, symbol = hand pair x hold band x gap band): no signal. Area under
+the ROC curve 0.53 (pairs) and 0.54 (no order) with 6 bands and 2,000-keystroke streams; 0.50 / 0.51 with 3 bands, 5,000-keystroke
+streams; 0.51 / 0.53 with 4 bands. Balanced accuracy 49-55%, i.e. chance. A web built from pooled people cannot find it:
+differences between people are much bigger than the difference between the groups. Not a failure of the idea for the individual
+(a person's own typing vs their earlier typing is the "who" test, which works), but the pooled-class version needs a
+different design (e.g. each person's change over time, or features that cancel the person's baseline).

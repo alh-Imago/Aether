@@ -1,0 +1,5 @@
+people with enough typing 102 (Parkinson's 76, not 26); keystrokes 2736825
+
+neighbour pairs: area under ROC (people) 0.509; balanced accuracy by person at the midpoint cut 49.3%; per 2,000-keystroke stream (cut at 0) 49.2%
+
+single symbols (no order): area under ROC (people) 0.531; balanced accuracy by person at the midpoint cut 49.3%; per 2,000-keystroke stream (cut at 0) 50.4%
