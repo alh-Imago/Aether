@@ -1,7 +1,8 @@
 """Does the kind of training text matter?   python3 -m examples.genre_swap [VECTORS.gz]
 
-Non-fiction = From Sea to Sea, American Notes, Reprinted Pieces, History of the Devil, Atalantis Major, Sheppard (the
-semi-factual one). Fiction = the other novels and story books (Kipling's Verses, poetry, is left out of both).
+Non-fiction = travel, essays and history: From Sea to Sea, Kipling's American Notes, Letters of Marque, Letters of Travel, Irish
+Guards, Independence; Dickens's American Notes, Reprinted Pieces, Pictures from Italy, Uncommercial Traveller; History of the
+Devil, Atalantis Major, Sheppard (the semi-factual one). Fiction = the other novels and story books (Kipling's Verses, poetry, is left out of both).
 Each author's training text is capped at CAP words (default 160,000, evenly spread blocks), in every regime, so only the KIND
 of text differs. Regimes: train on fiction -> test on non-fiction; non-fiction -> fiction; fiction -> fiction and
 non-fiction -> non-fiction (each held-out book left out of its author's training). Share of 60 streams right per book,
@@ -15,12 +16,14 @@ import sys
 from collections import defaultdict
 from statistics import mean
 
-from examples.lobo_test import AUTHORS, BOOKS, U, body
+from examples.lobo_test import ALL, AUTHORS, BOOKS, U, body, usable
 from vm.ingest import concepts_from, concept_of, load_vectors, web_from
 from vm.scoring import web_score, web_total
 
-NONFIC = {"From Sea to Sea", "American Notes", "Reprinted Pieces", "History of the Devil", "Atalantis Major", "Sheppard"}
-FIC = {n for n in BOOKS if n not in NONFIC and n != "Verses"}
+NONFIC = {"From Sea to Sea", "American Notes", "Reprinted Pieces", "History of the Devil", "Atalantis Major", "Sheppard",
+          "Kipling American Notes", "Letters of Marque", "Letters of Travel", "Irish Guards", "Independence",
+          "Pictures from Italy", "Uncommercial Traveller"}
+FIC = {n for n in ALL if n not in NONFIC and n != "Verses"}
 
 
 def spread(books, cap, rng):
@@ -39,7 +42,7 @@ def spread(books, cap, rng):
 def main(vector_file=None):
     lens = [int(x) for x in os.environ.get("LENS", "600,1500").split(",")]
     per, cap = int(os.environ.get("PER", 60)), int(os.environ.get("CAP", 160000))
-    text = {n: body(glob.glob(U + "*" + p[2] + "*")[0]) for n, p in BOOKS.items()}
+    text = {n: body(glob.glob(U + "*" + p[2] + "*")[0]) for n, p in ALL.items()}
     allwords = [w for t in text.values() for w in t]
     vec = load_vectors(vector_file, set(allwords)) if vector_file else None
     names, aliases, other = concepts_from(allwords, vectors=vec)
@@ -51,11 +54,14 @@ def main(vector_file=None):
                for n in BOOKS for L in lens}
     print(f"table: {'vectors' if vec else 'neighbours'}; training capped at {cap} words per author; "
           f"fiction books {len(FIC)}, non-fiction books {len(NONFIC)}")
+    for kind, ss in (("fiction", FIC), ("non-fiction", NONFIC)):
+        print(f"  {kind} words available per author: " + ", ".join(
+            f"{a} {sum(len(text[n]) for n in ss if ALL[n][0] == a):,}" for a in AUTHORS))
 
     def contexts(train_set, held=None):
         webs = {}
         for a in AUTHORS:
-            pool = {n: mapped[n] for n in train_set if BOOKS[n][0] == a and n != held}
+            pool = {n: mapped[n] for n in train_set if ALL[n][0] == a and usable(n, held)}
             if not pool:
                 return None
             toks = spread(pool, cap, random.Random(hash((a, held)) & 0xFFFF))
@@ -69,7 +75,7 @@ def main(vector_file=None):
     def regime(train_set, test_set, leave_out):
         raw = {}
         shared = None if leave_out else contexts(train_set)
-        for held in sorted(test_set):
+        for held in sorted(b for b in test_set if b in BOOKS):
             webs = contexts(train_set, held) if leave_out else shared
             if webs is None:
                 continue                      # an author with no other book of this kind

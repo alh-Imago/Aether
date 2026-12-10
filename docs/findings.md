@@ -1243,3 +1243,69 @@ Share of streams right (with offsets cross-fitted from the other test books), me
   non-fiction books per author.
 - So yes: what the contexts are built from drives the result at least as much as the matching method. More non-fiction by
   each author (letters, essays, travel, speeches) would both test this properly and fix Dickens's weak spot.
+
+### Twelve more books: Kipling and Dickens non-fiction, and a rerun of everything (10 Dec 2026)
+Books 26-44 came in on 10 Dec. Duplicates (Book 26 = Book 17 Dickens American Notes; Book 25 sent twice; Book 33 = Book 23
+From Sea to Sea; Book 37 = Kim in another edition) were dropped. Added to the tests (32 books now tested, 35 loaded):
+Kipling: Captains Courageous, Life's Handicap, The Kipling Reader (selections), Letters of Travel (1892-1913), Letters of Marque,
+American Notes (Kipling's), The Irish Guards in the Great War vol. 1; Dickens: Pictures from Italy, The Uncommercial Traveller,
+The Battle of Life, The Perils of Certain English Prisoners. Training only (under 20,000 words): Independence (Kipling),
+A Message from the Sea, Going into Society (Dickens). New strangers: Book 42 (a multi-writer anthology, calibrates) and Book 35,
+J. L. Kipling's Beast and Man in India (his father; tests). Books that share passages with another (found by matching 8-word
+runs: Letters of Marque 34% and Kipling's American Notes 20% inside From Sea to Sea; Kipling Reader 9% / 5% inside Jungle Book /
+Day's Work) are left out of each other's training. The Christmas stories Perils, Message and Going into Society are partly by
+other writers (Wilkie Collins and others) in the original magazine numbers.
+
+**Leave one book out (`examples.lobo_test`, 60 streams per book, share right with cross-fitted offsets).**
+
+| table | 200 words | 600 words | 1500 words |
+|---|---|---|---|
+| GloVe vectors | 77% | 85% | 87% |
+| neighbour clusters | 76% | 83% | 85% |
+
+(21 books before: 78/79%, 82/84%, 86%.) At 1500 words, by author (GloVe): Kipling 98%, Defoe 97%, Dickens 69%. By kind of
+book: history 100%, poetry 100%, novels 95%, stories 92%, travel 72%, essays 73%.
+- Kipling's new non-fiction is recognised: Letters of Travel 93%, Letters of Marque 100%, American Notes 92%, Irish Guards 100%.
+- Dickens is still the weak author, and more non-fiction did not fix it in this test because his context is mostly novels. Where the
+  misses went (GloVe, 1500 words, of 60): Pictures from Italy -> Kipling 44; American Notes -> Defoe 34; Reprinted Pieces ->
+  Defoe 25, Kipling 13; Uncommercial Traveller -> Defoe 19; Perils of Certain English Prisoners -> Defoe 35 (short, partly
+  co-written). His travel goes to Kipling (also a travel writer), his essays and prisoners story to Defoe.
+
+**Fiction against non-fiction again (`examples.genre_swap`, now 13 non-fiction and 21 fiction books).** This corrects the
+earlier reading. Share of streams right at 1500 words, GloVe / neighbours:
+
+| trained on -> tested on | 160,000-word cap | 25,000-word cap (every regime the same size) |
+|---|---|---|
+| fiction -> fiction (each book left out) | 89% / 87% | 82% / 85% |
+| non-fiction -> fiction | 78% / 84% | 72% / 77% |
+| fiction -> non-fiction | 84% / 84% | 74% / 80% |
+| non-fiction -> non-fiction (each book left out) | 65% / 69% | 74% / 73% |
+
+- At the large cap, non-fiction trained on non-fiction (65-69%) did worse than fiction trained on non-fiction (84%). Part of that is
+  size: with History of the Devil out, Defoe has only 27,000 words of non-fiction left (3% on that book). The 25,000 cap removes it.
+- At equal size the two are level (74% and 73-80%), so training on the matching kind of text is not a general gain. It depends on the
+  author: Dickens gains a lot (fiction-trained 50% on his non-fiction, non-fiction-trained 78%; Pictures from Italy 20% -> 100% with
+  GloVe), Defoe about the same (82% / 86%), Kipling loses (87% / 63%): From Sea to Sea falls from 97% to 38% once its two
+  relatives are left out of training and only the war history and the later letters remain. His fiction (India, Kim) matches his travel
+  writing better than his other non-fiction does.
+- So the earlier line "matching the kind of text matters more than the table" overstated it. What the contexts pick up is a mixture of
+  voice, subject and period, and which of those the training text covers matters more than its label as fiction or non-fiction.
+
+**Clear best, calibrated honestly (`examples.lobo_calibrate`, 1,920 known and 10,560 stranger streams, GloVe).**
+
+| length | calibrated on known only: called / right / strangers claimed | with strangers: called / right / strangers claimed |
+|---|---|---|
+| 200 | 55% / 89% / 38% | 32% / 94% / 15% |
+| 600 | 86% / 89% / 67% | 52% / 96% / 23% |
+| 1500 | 95% / 89% / 82% | 75% / 96% / 38% |
+
+(Neighbours, with strangers: 37/61/73% called, 94/96/96% right, 15/26/30% claimed.) Called streams stay about 95% right and the
+target holds on held-out books. Strangers claimed went up from 23% (21 books) to 38% at 1500 words, and the breakdown shows
+why: by source at 1500 words, Poe 94% (all claimed as Defoe), James 63% (Defoe), **J. L. Kipling 62% (all as Kipling)**, Austen 51%
+(Defoe), Stockton 39% (Kipling), Aguilar 29%, Alice 25%, Edgeworth 25%, Irving 15%, Busterbrown 7%, Harte 3%.
+- Rudyard Kipling's father is read as Kipling in 62% of 1500-word streams (9% at 200 words, 39% at 600). Same name, same India, same
+  period, so the engine cannot yet tell father from son; whether that is style or subject is not separated here.
+- Formal nineteenth-century prose by others (Poe, James, Austen) is claimed as Defoe. The context holds a wide, old-fashioned register
+  as well as one man's habits.
+- The calibration got looser as the known set grew and more of it was easy (Kipling, Defoe); the stranger share in calibration is now
+  small next to the known share. Weighting the calibration strangers up is the obvious next step; not tried.
