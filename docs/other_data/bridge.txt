@@ -1,0 +1,15 @@
+recordings with both sensors: 908 (train 604, test 304), 18 activities
+
+bridge pairs: A at window t with B at window t   (6080 pieces of 60 windows, chance 5.6%)
+   A alone          39.5%
+   B alone          34.0%
+   A + B added      40.2%
+   bridge alone     37.5%
+   A + B + bridge   39.7%
+
+bridge pairs: A at window t with B at window t+1   (6080 pieces of 60 windows, chance 5.6%)
+   A alone          39.5%
+   B alone          34.0%
+   A + B added      40.2%
+   bridge alone     39.4%
+   A + B + bridge   40.2%

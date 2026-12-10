@@ -1600,3 +1600,21 @@ session for typing. Text reference (authors, 13-bit, stranger weight x6): 58% ca
 Typing behaves like the authors: what it claims is right nearly every time, and about 85% of strangers are refused (set 10%,
 reached 13-16% because the level is set on different people). Malware and activity cannot tell a stranger from a known class
 (ROC 0.46-0.60): their recognition is already weak, and a new family/activity looks like the known ones.
+
+## Two units and a bridge (10 Dec 2026, 23:35)
+
+examples/bridge_wisdm.py. Unit A = phone accelerometer, unit B = phone gyroscope (same clock, starts aligned), each with its own
+encoder (20-reading windows, movement-only, 64 shape-symbols). Per activity: A web, B web, and a bridge web of pairs (A at window t,
+B at window t, or t+1). Unseen people, 60-window pieces, 6,080 of them (chance 5.6%).
+
+| | same window | next window |
+|---|---|---|
+| A alone | 39.5% | 39.5% |
+| B alone | 34.0% | 34.0% |
+| A + B added | 40.2% | 40.2% |
+| bridge alone | 37.5% | 39.4% |
+| A + B + bridge | 39.7% | 40.2% |
+
+The bridge adds nothing. Accelerometer and gyroscope both measure the same body movement, so the second unit is nearly redundant
+(A + B only +0.7 over A) and the bridge has no new information to carry. This does not test the idea fairly: it needs units that see
+DIFFERENT aspects (typing rhythm and word choice; calls and files touched), where the link between them is the new fact.
