@@ -1,0 +1,19 @@
+ten authors, 64 tested books, unit A 6501 concepts, unit B 32 sentence symbols, bridge word x 8 length bands
+
+--- 600-word streams (chance 10%) ---
+   A words               82.2%   Kipl 91, Dick 62, Defo 72, Twai 87, Stev 68, Swif 86, Fiel 71, Doyl 85, Aust 99, Ches 100
+   B sentence rhythm     25.6%   Kipl 10, Dick 17, Defo 83, Twai 3, Stev 4, Swif 64, Fiel 3, Doyl 4, Aust 12, Ches 56
+   A + B added           82.2%   Kipl 91, Dick 62, Defo 76, Twai 85, Stev 69, Swif 87, Fiel 68, Doyl 86, Aust 100, Ches 100
+   bridge alone          61.2%   Kipl 74, Dick 27, Defo 96, Twai 31, Stev 29, Swif 87, Fiel 24, Doyl 54, Aust 91, Ches 99
+   A + B + bridge        79.4%   Kipl 90, Dick 54, Defo 99, Twai 77, Stev 58, Swif 90, Fiel 44, Doyl 82, Aust 99, Ches 100
+   A + 0.5(B+bridge)     83.0%   Kipl 92, Dick 63, Defo 94, Twai 84, Stev 66, Swif 88, Fiel 58, Doyl 86, Aust 99, Ches 100
+   A + 0.25(B+bridge)    83.9%   Kipl 92, Dick 63, Defo 89, Twai 86, Stev 69, Swif 87, Fiel 67, Doyl 87, Aust 100, Ches 100
+
+--- 1500-word streams (chance 10%) ---
+   A words               87.7%   Kipl 93, Dick 75, Defo 82, Twai 94, Stev 75, Swif 86, Fiel 81, Doyl 93, Aust 100, Ches 98
+   B sentence rhythm     29.6%   Kipl 12, Dick 18, Defo 93, Twai 7, Stev 4, Swif 67, Fiel 3, Doyl 5, Aust 19, Ches 67
+   A + B added           87.4%   Kipl 93, Dick 74, Defo 84, Twai 93, Stev 76, Swif 86, Fiel 75, Doyl 93, Aust 100, Ches 98
+   bridge alone          68.0%   Kipl 83, Dick 37, Defo 100, Twai 52, Stev 39, Swif 92, Fiel 26, Doyl 58, Aust 95, Ches 98
+   A + B + bridge        84.4%   Kipl 92, Dick 67, Defo 100, Twai 89, Stev 64, Swif 90, Fiel 52, Doyl 91, Aust 100, Ches 98
+   A + 0.5(B+bridge)     87.2%   Kipl 93, Dick 73, Defo 98, Twai 93, Stev 72, Swif 87, Fiel 63, Doyl 94, Aust 100, Ches 98
+   A + 0.25(B+bridge)    88.1%   Kipl 93, Dick 73, Defo 94, Twai 93, Stev 75, Swif 87, Fiel 73, Doyl 94, Aust 100, Ches 98

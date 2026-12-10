@@ -1618,3 +1618,26 @@ B at window t, or t+1). Unseen people, 60-window pieces, 6,080 of them (chance 5
 The bridge adds nothing. Accelerometer and gyroscope both measure the same body movement, so the second unit is nearly redundant
 (A + B only +0.7 over A) and the bridge has no new information to carry. This does not test the idea fairly: it needs units that see
 DIFFERENT aspects (typing rhythm and word choice; calls and files touched), where the link between them is the new fact.
+
+## Two units on the ten authors (10 Dec 2026, 23:55)
+
+examples/two_units_text.py. 64 books, leave-one-book-out, 13-bit table. Unit A = word-pair web (as before). Unit B = sentence rhythm
+(each sentence = length in 8 bands x ending . ? ! other; ordered pairs of successive sentences; never sees a word). Bridge = pairs
+(word concept, length band of its sentence). Offsets cross-fitted. 1500-word streams / 600-word streams (chance 10%):
+
+| | 1500 | 600 |
+|---|---|---|
+| A words | 87.7% | 82.2% |
+| B sentence rhythm alone | 29.6% | 25.6% |
+| bridge alone | 68.0% | 61.2% |
+| A + B added | 87.4% | 82.2% |
+| A + B + bridge (equal weight) | 84.4% | 79.4% |
+| A + 0.5 (B + bridge) | 87.2% | 83.0% |
+| A + 0.25 (B + bridge) | 88.1% | 83.9% |
+
+B alone is weak (30%) but carries real, different information: Defoe 93%, Swift 67%, Chesterton 67%. Unit B adds nothing when simply
+added to A. The bridge alone gets 68% from word x sentence-length, so it is not a copy of A, and at equal weight it moves
+Defoe 82 -> 100 and Swift 86 -> 90 but costs Fielding 81 -> 52, Stevenson 75 -> 64, Dickens 75 -> 67. Equal weight overcounts (the bridge
+re-uses the same words as A); down-weighted to 0.25 it gains 0.4 points at 1500 words and 1.7 at 600, a small gain and the weight
+was chosen on the same books, so it is a sensitivity check, not a result. The gain is concentrated in authors with distinctive sentence
+shape (Defoe), the loss in authors whose sentences look alike. Not yet a clear win; a weight chosen on held-out books is needed.
