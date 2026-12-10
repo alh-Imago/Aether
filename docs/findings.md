@@ -1214,3 +1214,32 @@ Totals over the 21 folds (1,260 known test streams):
 - The chance a stranger is claimed rises with stream length (13.8% -> 23.2%) as well as the known calls; the two trade off.
 - "Right out of everything called" (35-41%) depends on the mix: here 5 stranger streams for each known one; with the
   calibration mix (about 1 stranger to 4 known) precision is higher. Calibrate with the mix you expect.
+
+### Does the kind of training text matter? Fiction against non-fiction (10 Dec 2026)
+`python3 -m examples.genre_swap [glove100.gz]` (host side). Non-fiction (6 books): From Sea to Sea, American Notes,
+Reprinted Pieces, History of the Devil, Atalantis Major, Sheppard. Fiction (14): the other novels and story books (Kipling's
+Verses left out). Each author's training text is capped at 160,000 words in every regime, so only the kind of text differs.
+Share of streams right (with offsets cross-fitted from the other test books), mean over test books:
+
+| trained on -> tested on | table | 600 words | 1500 words |
+|---|---|---|---|
+| fiction -> fiction (each book left out) | GloVe | 83% | 89% |
+| fiction -> fiction | neighbours | 84% | 89% |
+| non-fiction -> fiction | GloVe | 66% | 78% |
+| non-fiction -> fiction | neighbours | 74% | 81% |
+| fiction -> non-fiction | GloVe | 67% | 77% |
+| fiction -> non-fiction | neighbours | 74% | 83% |
+| non-fiction -> non-fiction (each book left out) | GloVe / neighbours | 46% / 46% | 44% / 41% |
+
+- Matching the kind of text matters more than any table choice: fiction trained and tested on fiction 89% at 1500 words, against
+  77-83% when train and test kinds differ, either way round, at equal training size. The same held for authors: Dickens drops
+  from 77-78% (fiction -> fiction) to 55-68% when tested on his non-fiction.
+- Fiction -> non-fiction by book (GloVe, 1500): From Sea to Sea 100%, History of the Devil 97%, Atalantis Major 98%, Reprinted
+  Pieces 73%, American Notes 48%, Sheppard 47%. Kipling's and Defoe's non-fiction is recognised from fiction; Dickens's
+  travel and Sheppard (a 1724 pamphlet) are not.
+- Non-fiction -> non-fiction is not a fair comparison: with one book left out an author has very little non-fiction left (Defoe
+  33,000 words with History of the Devil out; Kipling has no other non-fiction at all, so is not tested), and the figures
+  (41-46%) mostly reflect contexts too small to separate the authors. A fair test of non-fiction training needs more
+  non-fiction books per author.
+- So yes: what the contexts are built from drives the result at least as much as the matching method. More non-fiction by
+  each author (letters, essays, travel, speeches) would both test this properly and fix Dickens's weak spot.
