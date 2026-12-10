@@ -1507,3 +1507,23 @@ all three added and the history tested 84.8%; the history used for training only
   for typical text. Likely candidate (not tested): the web keeps a count only as a 3-bit log strength (1 to 7, saturating at 64 sightings),
   and Dickens's context is the largest, so adding a different kind of text moves the common pairs it saturates on without sharpening
   the rare ones. A finer strength, or a cap on the words per context, is the thing to try.
+
+**Library notes (10 Dec 2026, 22:20).** Removed from the ten-author library at Alan's request, kept in `examples/many_authors.py` under
+`REMOVED` so they can be put back: *A Child's History of England* (Book 83; recognised 5% of the time and cost the other Dickens books
+7 points), *An Humble Proposal* (Book 84) and *A Seasonable Warning* (Book 85) (together 20,000 words of Defoe; +2 points, within noise).
+Not used because they are copies: Books 50 (a list of timestamps), 64, 72, 73, 78, 80, 81, 82 (see above). Library now: 64 tested books,
+ten authors, 7.5 million words (reference run: 87.3% at 1500 words, 81.4% at 600).
+
+**Equal-size contexts (13 bits, each author capped at the same number of words, random 2,000-word pieces, two draws).**
+
+| words per author | 600 words | 1500 words | Kipling | Dickens | Defoe | Twain | Stevenson | Swift | Fielding | Doyle | Austen | Chesterton |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 100,000 | 64.5% | 73.8% | 88 | 54 | 56 | 82 | 59 | 77 | 44 | 71 | 100 | 98 |
+| 150,000 | 68.7% | 77.8% | 90 | 56 | 60 | 86 | 64 | 84 | 78 | 71 | 100 | 98 |
+| all usable text | 81.4% | 87.3% | 93 | 75 | 82 | 94 | 75 | 86 | 82 | 93 | 100 | 98 |
+
+(at 1500 words; Fielding cannot reach 150,000 when his longer books are held out, so his figure is partly uncapped.) Making the contexts
+even does not help; it removes accuracy where the big contexts had more to offer (Dickens -19, Doyle -22, Defoe -22 at 150,000). So the idea that
+Dickens's large context loses precision because the 3-bit strength saturates is not supported by this test: cutting his text to a
+tenth hurts much more than the 164,000-word history did. The saturation question needs its own test (finer strengths), and the
+Child's History problem is better read as a register mismatch, not a size one.

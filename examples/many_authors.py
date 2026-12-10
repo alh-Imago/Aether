@@ -33,8 +33,6 @@ NEWBOOK = {
     "Virginibus Puerisque": ("Stevenson", "essays", 54), "Across the Plains": ("Stevenson", "essays", 55), "In the South Seas": ("Stevenson", "travel", 74),
     "Kidnapped": ("Stevenson", "novel", 75), "Catriona": ("Stevenson", "novel", 76), "Travels with a Donkey": ("Stevenson", "travel", 77),
     "Gulliver": ("Swift", "novel", 56), "Drapier Letters": ("Swift", "essays", 57), "Tale of a Tub": ("Swift", "essays", 69),
-    "Childs History of England": ("Dickens", "history", 83),
-    "Humble Proposal": ("Defoe", "essays", 84), "Seasonable Warning": ("Defoe", "essays", 85),
     "Journey to the Next World": ("Fielding", "stories", 58), "Fielding Works 12": ("Fielding", "plays", 59), "Joseph Andrews": ("Fielding", "novel", 70),
     "Adventures of Sherlock Holmes": ("Doyle", "stories", 60), "Memoirs of Sherlock Holmes": ("Doyle", "stories", 61),
     "Hound of the Baskervilles": ("Doyle", "novel", 62), "Great Boer War": ("Doyle", "history", 63), "Lost World": ("Doyle", "novel", 65), "Memories and Adventures": ("Doyle", "memoir", 79),
@@ -45,6 +43,12 @@ NLTKBOOK = {
     "Sense and Sensibility": ("Austen", "novel", "austen-sense"),
     "Ball and the Cross": ("Chesterton", "novel", "chesterton-ball"), "Father Brown": ("Chesterton", "stories", "chesterton-brown"),
     "Thursday": ("Chesterton", "novel", "chesterton-thursday"),
+}
+# Taken out of the library on 10 Dec 2026 (kept here so the decision can be reversed; findings.md says why):
+REMOVED = {
+    "Childs History of England": ("Dickens", "history", 83),   # recognised 5% of the time; cost the other Dickens books 7 points
+    "Humble Proposal": ("Defoe", "essays", 84),                 # 14,000 words; Defoe +2 points, within noise
+    "Seasonable Warning": ("Defoe", "essays", 85),              # 6,000 words; same
 }
 AUTHORS = ("Kipling", "Dickens", "Defoe", "Twain", "Stevenson", "Swift", "Fielding", "Doyle", "Austen", "Chesterton")
 ORIGINAL = ("Kipling", "Dickens", "Defoe")
