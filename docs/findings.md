@@ -1818,3 +1818,14 @@ Reading: the rule is safe (almost no false resets) and helps exactly where a tab
 | not one of mine | 2,280 | 21.6% | 5.7% | 72.7% | 20% |
 
 Where the strangers land: same-era 68% "not one of mine", 26% uncertain, 6% likely, 0% confident; modern 83% / 16% / 2% / 0%. Reliability by eighths of the stated range: stated and real are within a few points in all but two groups (stated 0.33, really 0.13; stated 0.15, really 0.27); mean gap 0.064. Stated confidence is a fair guide, a little rough at the low end.
+
+## Broad table first, fine table loaded by the broad answer (ten authors, three branches)
+
+`examples/hierarchy_text.py`, output `docs/other_data/hierarchy_text.txt`. Branches: EARLY (Defoe, Swift, Fielding, Austen), VICT (Dickens, Stevenson, Twain), LATE (Kipling, Doyle, Chesterton). Broad table = one web per branch. Readers: flat (ten authors), hard (best branch only), two (best two branches), feedback (if the fine answer is refused, load the next branch), feedback2 (same, but later branches must clear a higher level). Windows of 5 passages; claim level refuses the lowest 20% / 50% of known windows read in their own branch.
+
+- Broad table: right branch first 87.9% (VICT only 73%), true branch within the best two 98.9% (single passages 82.4% / 97.0%).
+- Forced answers: flat 90.7%, hard 82.9%, two branches 90.9%. Hard routing loses 8 points because of wrong routes; two branches loses nothing.
+- Refuse lowest 50%: flat answers 50.0%, 95.5% right, 7.7% Gutenberg / 2.0% modern strangers claimed, 10 authors loaded; hard 48.9%, 93.5%, 9.9% / 2.5%, 3.3 loaded; two 39.7%, 94.0%, 6.7% / 1.4%, 6.4; feedback 52.1%, 91.0%, 14.7% / 9.0%, 6.6; feedback2 49.3%, 93.0%, 9.9% / 2.6%, 6.7.
+- Refuse lowest 20%: flat 80.0% / 94.8% / 43.5% / 29.4%; hard 76.8% / 88.5% / 37.2% / 13.3%; feedback 86.4% / 83.6% / 55.6% / 47.5%; feedback2 77.3% / 88.6% / 37.4% / 13.6%.
+
+Reading: on ten authors the hierarchy does not beat the flat table; hard routing keeps about 98% of the accuracy at the 50% claim level while loading a third of the authors (3.3 against 10). Feedback as first built is worse than no feedback: every extra branch tried is another chance to be wrongly accepted, so strangers get through (14.7% / 9.0%). Asking more of the later branches (feedback2) removes that and brings it level with hard routing, no better. The gain of this design is table size, and it should pay when the table holds hundreds of authors; the feedback only helps if the fine confidence is calibrated across the whole procedure rather than per branch.

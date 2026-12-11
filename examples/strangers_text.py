@@ -60,7 +60,7 @@ def auc(pos, neg):
     return (r - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
 
 
-def prepare(vector_file, mdir, gdir, say):
+def prepare(vector_file, mdir, gdir, say, groups=None):
     """Builds every passage record (adjusted scores, coverage) for the known books and the outsiders."""
     classic = {n: body(glob.glob(U + "*" + src[1] + "*")[0]) if src[0] == "old" else read_text(src) for n, (a, g, src) in REG.items()}
     tested = [n for n in REG if len(classic[n]) >= 20000]
@@ -87,30 +87,44 @@ def prepare(vector_file, mdir, gdir, say):
     ok = lambda n, held: n != held and frozenset((n, held)) not in OVERLAP
 
     def webs_for(held):
-        webs, tot = {}, {}
+        webs, tot, cs = {}, {}, {}
         for a in AUTHORS:
             c = Counter()
             for n in tested:
                 if auth(n) == a and (held is None or ok(n, held)):
                     c.update(W[n])
+            cs[a] = c
             webs[a] = web_of(c, 2)
             tot[a] = web_total(webs[a])
-        return webs, tot
+        gw, gt = {}, {}
+        for g in set((groups or {}).values()):
+            c = Counter()
+            for a in AUTHORS:
+                if groups[a] == g:
+                    c.update(cs[a])
+            gw[g] = web_of(c, 2)
+            gt[g] = web_total(gw[g])
+        return webs, tot, gw, gt
 
     full = webs_for(None)
 
-    def passage(webs, tot, n, a0):
+    def passage(wf, n, a0):
+        webs, tot, gw, gt = wf
         pr = sorted(pairs_count(mapped[n][a0:a0 + P].tolist()))
         sc = {a: web_score(webs[a], pr, SMOOTHV, total=tot[a]) for a in AUTHORS}
         cov = {a: sum(p in webs[a] for p in pr) / len(pr) for a in AUTHORS}
-        return {"raw": sc, "cov": cov}
+        out = {"raw": sc, "cov": cov}
+        if gw:
+            out["graw"] = {g: web_score(gw[g], pr, SMOOTHV, total=gt[g]) for g in gw}
+            out["gcov"] = {g: sum(p in gw[g] for p in pr) / len(pr) for g in gw}
+        return out
 
     rec = {}
     for n in tested:
-        wb, tt = webs_for(n)
-        rec[n] = [passage(wb, tt, n, i * P) for i in range(min(60, len(mapped[n]) // P))]
+        wf = webs_for(n)
+        rec[n] = [passage(wf, n, i * P) for i in range(min(60, len(mapped[n]) // P))]
     for n in list(gut) + list(mod):
-        rec[n] = [passage(full[0], full[1], n, 2000 + i * P) for i in range(NEED // P - 3)]
+        rec[n] = [passage(full, n, 2000 + i * P) for i in range(NEED // P - 3)]
     say("%d classic books (%d passages); %d Gutenberg outsiders (%d authors); %d modern outsiders (%d authors)" % (
         len(tested), sum(len(rec[n]) for n in tested), len(gut), len({author[n] for n in gut}), len(mod), len({author[n] for n in mod})))
 
