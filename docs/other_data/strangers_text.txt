@@ -1,0 +1,17 @@
+64 classic books (3770 passages); 360 Gutenberg outsiders (351 authors); 330 modern outsiders (278 authors)
+
+=== single 600-word passages: 3770 known units, 3420 calibration strangers, 3780 Gutenberg test strangers (other authors), 6600 modern strangers ===
+   statistic      known  of those | same-era     modern       | ROC area vs same-era / modern
+                 called     right | claimed      claimed      |
+   best           40.0%     91.9% |        8.8%         5.0%  | 0.731 / 0.725
+   margin         38.7%     94.7% |        8.3%         3.7%  | 0.721 / 0.755
+   coverage       23.8%     90.5% |        9.2%         3.7%  | 0.664 / 0.725
+   combined       40.2%     93.6% |        8.4%         3.1%  | 0.743 / 0.797
+
+=== windows of 5 passages (3,000 words): 750 known units, 684 calibration strangers, 756 Gutenberg test strangers (other authors), 1320 modern strangers ===
+   statistic      known  of those | same-era     modern       | ROC area vs same-era / modern
+                 called     right | claimed      claimed      |
+   best           48.9%     94.6% |        8.9%         3.6%  | 0.781 / 0.778
+   margin         50.3%     96.6% |        8.5%         1.7%  | 0.794 / 0.844
+   coverage       29.7%     96.9% |       11.8%         2.8%  | 0.686 / 0.776
+   combined       53.6%     95.3% |       10.7%         2.7%  | 0.792 / 0.860

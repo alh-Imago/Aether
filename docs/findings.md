@@ -1777,3 +1777,21 @@ Reading: an independent table helps for an outsider of a DIFFERENT era (M: moder
 real authors (K: GUT +8 points, classic -4). GUT is a catch-all of 339 authors with one or two books each, so "GUT" is not a tight class for unit 2 to learn; and K's own findings
 are noisy (46%). So: the second table is only as useful as its labels and its separation from the first, and "something else of the same era" is not something a handful of
 kind-tables can describe. Better routes: the confidence profile (low margin / low coverage = not one of mine), and more authors in the first table so that fewer outsiders are outsiders.
+
+## Strangers test with real outsiders (ten authors vs 360 Gutenberg books and 330 modern books)
+
+`examples/strangers_text.py`. Known = the 64 classic books of the ten authors, leave-one-book-out. Outsiders = 360 Gutenberg books (351 other authors, same era) and 330 modern books (278 authors), scored against the ten full webs. Claim level set on half the Gutenberg authors so about 10% of those are claimed, then applied to the other half and to all modern books. Output in `docs/other_data/strangers_text.txt`.
+
+Single 600-word passages (known called / of those right / same-era strangers claimed / modern claimed / ROC same-era / ROC modern):
+- best: 40.0% / 91.9% / 8.8% / 5.0% / 0.731 / 0.725
+- margin: 38.7% / 94.7% / 8.3% / 3.7% / 0.721 / 0.755
+- coverage: 23.8% / 90.5% / 9.2% / 3.7% / 0.664 / 0.725
+- combined (margin + coverage): 40.2% / 93.6% / 8.4% / 3.1% / 0.743 / 0.797
+
+Windows of 5 passages (3,000 words):
+- best: 48.9% / 94.6% / 8.9% / 3.6% / 0.781 / 0.778
+- margin: 50.3% / 96.6% / 8.5% / 1.7% / 0.794 / 0.844
+- coverage: 29.7% / 96.9% / 11.8% / 2.8% / 0.686 / 0.776
+- combined: 53.6% / 95.3% / 10.7% / 2.7% / 0.792 / 0.860
+
+Reading: the profile route works. Holding the stranger claim rate to about 10%, the system still answers about half the known text at 95-97% right (the answers it does give are far better than the 87-92% it gets when forced to answer every passage). Modern outsiders are easier to refuse than same-era ones, as expected. Same-era strangers stay hard (ROC about 0.79): writers from the same period share enough word pairs that the margin alone cannot always tell "one of mine" from "like one of mine". Coverage alone is the weakest statistic; combined helps against modern text and margin is about as good against same-era text. A bigger author table is the obvious next lever.
