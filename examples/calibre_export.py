@@ -121,8 +121,11 @@ def main(argv=None):
     ap.add_argument("--min-words", type=int, default=30000)
     ap.add_argument("--exclude", default=DEFAULT_EXCLUDE)
     ap.add_argument("--map", default=DEFAULT_MAP)
+    ap.add_argument("--skip", default="", help="comma list of kinds not to export, e.g. other,erotica")
+    ap.add_argument("--max-words", type=int, default=0, help="keep only the first N words of each book (0 = whole book); keeps the zip small")
     ap.add_argument("--zip", action="store_true")
     a = ap.parse_args(argv)
+    skip = {x.strip() for x in a.skip.split(",") if x.strip()}
     allb, fmts, tags = books(a.library)
     if a.list_tags or not a.out:
         print("books with a usable copy (txt/epub/html): %d of %d in the library" % (len(allb), len(fmts)))
@@ -142,6 +145,8 @@ def main(argv=None):
         if any(x in b["author"].lower() for x in excl):
             continue
         kind = kind_of(b["tags"], kmap)
+        if kind in skip:
+            continue
         if count[kind] >= a.per_kind or per_author[(kind, b["author"])] >= a.max_per_author:
             continue
         try:
@@ -152,6 +157,9 @@ def main(argv=None):
         words = len(text.split())
         if words < a.min_words:
             continue
+        if a.max_words and words > a.max_words:
+            text = " ".join(text.split(" ")[:a.max_words]) if "\n" not in text else "\n".join(text.split("\n")[:max(1, int(len(text.split("\n")) * a.max_words / words))])
+            words = len(text.split())
         os.makedirs(os.path.join(a.out, kind), exist_ok=True)
         name = "%d_%s_%s.txt" % (b["id"], safe(b["author"].split(",")[0]), safe(b["title"]))
         open(os.path.join(a.out, kind, name), "w", encoding="utf-8").write(text)

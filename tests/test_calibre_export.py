@@ -40,3 +40,13 @@ def test_export(tmp_path):
     assert not any("Dickens" in n for d in names if os.path.isdir(out / d) for n in os.listdir(out / d))   # excluded author
     assert not os.path.exists(out / "history")                                                         # pdf not read
     assert "Hello there friend" in open(next((out / "travel").iterdir())).read()
+
+
+def test_skip_and_cap(tmp_path):
+    lib, out = tmp_path / "lib", tmp_path / "out"
+    os.makedirs(lib)
+    make_library(str(lib))
+    c.main([str(lib), str(out), "--min-words", "20", "--skip", "travel", "--max-words", "30"])
+    assert not os.path.exists(out / "travel")
+    f = next((out / "novel").iterdir())
+    assert len(open(f).read().split()) <= 35
