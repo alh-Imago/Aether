@@ -1,0 +1,30 @@
+64 classic books, 330 modern books in 11 genres (278 authors), 6501 concepts
+3770 classic passages, 6600 modern passages of 600 words
+
+Part 1: genre recognition on modern books, single 600-word passages (chance 9%): 41.3% right
+   by genre (books): fantasy 13%, fiction 9%, historical 75%, horror 34%, military 25%, mystery 38%, romance 60%, scifi 31%, stories 48%, western 49%, ya 73%
+   commonest mix-ups: fiction->romance 203, scifi->historical 166, military->historical 159, horror->ya 136, stories->historical 135, fantasy->ya 130
+
+Part 2: what genre each classic author's passages are taken for (%)
+               fantasy fiction histori horror  militar mystery romance scifi   stories western ya     
+   Kipling     0       0       78      0       0       0       1       6       12      1       1      
+   Dickens     0       0       83      0       0       0       2       1       13      0       1      
+   Defoe       0       0       97      0       0       0       0       0       3       0       0      
+   Twain       0       0       72      0       0       0       0       3       12      4       8      
+   Stevenson   0       0       93      0       0       0       0       1       5       0       1      
+   Swift       0       0       99      0       0       0       0       0       1       0       0      
+   Fielding    0       0       99      0       0       0       0       0       1       0       1      
+   Doyle       0       0       92      0       0       0       1       2       4       0       0      
+   Austen      0       0       99      0       0       0       0       0       1       0       0      
+   Chesterton  0       0       86      0       1       0       0       9       5       0       0      
+   (modern books' own findings: fant 3, fict 3, hist 20, horr 8, mili 4, myst 7, roma 16, scif 6, stor 8, west 8, ya 17)
+   unit A on modern books: modern passages' margin band 'confident' 3% vs classic 33%
+
+Part 3: steady source, 5 passages of one book, eleven classes (ten authors + MODERN): share right
+   u2 (A)     classic books 90.9%   modern books 57.5%   balanced 74.2%   (750 + 1320 windows)
+   u2 (A+G)   classic books 91.6%   modern books 81.3%   balanced 86.4%   (750 + 1320 windows)
+
+Part 4: 400 streams, 12 passages then 12 of a different source; share right (11 classes), reader sees the last 5 passages
+   reader     before    lag 0  lag 1  lag 2  lag 3  lag 4  lag 5+   passages until right twice
+   u2 (A)       72.8%    6.2%  23.2%  57.0%  68.0%  71.0%   73.6%   3.8
+   u2 (A+G)     87.8%    2.8%  20.5%  63.0%  79.2%  83.5%   85.2%   3.3

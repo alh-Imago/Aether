@@ -1725,3 +1725,29 @@ So reset is a cheap, safe improvement for the windowed reader (caught 73 of 300 
 
 What the wider scope needs: a second table with knowledge that is independent of the first's classes - e.g. kinds learned from MANY authors per kind (not the same ten), or topic
 tables - so its findings carry something the author table does not already have.
+
+## A second table with independent knowledge: genres from modern books (11 Dec 2026, midday)
+
+examples/genre_table.py. Table G = eleven genre webs from 330 modern books (Alan's Calibre tags; 30 per genre, 278 authors, first 50,000 words each), sharing nothing
+with the ten classic authors but the concept table. Passages of 600 words; every held-out book scored by webs that never saw it (nor, for G, the same author).
+
+Genre recognition on modern books (leave-one-book-out): 41.3% per passage (chance 9%). By genre: historical 75, ya 73, romance 60, western 49, stories 48, mystery 38, horror 34,
+scifi 31, military 25, fantasy 13, fiction 9. The labels are Calibre tags, so noisy ("fiction" is mostly category romance; "historical" includes political non-fiction);
+mix-ups: fiction -> romance, scifi / military / stories -> historical, horror / fantasy -> ya.
+
+What G takes the classic authors for: almost all "historical" (Kipling 78%, Dickens 83%, Defoe 97%, Swift 99%, Fielding 99%, Austen 99%, Doyle 92%, Stevenson 93%,
+Chesterton 86%, Twain 72%), a little "stories". G is acting as an ERA / style detector for the classics, not a genre recogniser; the modern books themselves spread across all genres.
+Unit A (ten authors) is "confident" on 33% of classic passages but only 3% of modern ones.
+
+Unit 2 with eleven classes (ten authors + MODERN), 5-passage windows, steady source:
+| | classic books | modern books | balanced |
+|---|---|---|---|
+| unit 2 on A's findings | 90.9% | 57.5% | 74.2% |
+| unit 2 on A + G findings | 91.6% | 81.3% | 86.4% |
+
+Source switches (classic -> modern and modern -> classic, 400 streams): steady 72.8% -> 87.8%; right 2 passages after the switch 57.0% -> 63.0%, 4 passages after 71.0% -> 83.5%;
+passages until right twice 3.8 -> 3.3; first two positions after the switch are still poor (3-6% and 21-23%: a window of 5 clings to the old source).
+
+The independent table helps where the first one is blind: it tells "one of the ten" from "something else" (modern balanced +12 points) and leaves classic accuracy alone (+0.7).
+The gain comes from G knowing about text A has never seen, which is the point of a wider scope, but it is measured against ONE kind of outsider (modern fiction), a very
+different era. Not yet shown: that G helps with outsiders of the same era, or that its genre findings are useful in their own right (41%).
