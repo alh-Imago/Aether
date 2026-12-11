@@ -1751,3 +1751,29 @@ passages until right twice 3.8 -> 3.3; first two positions after the switch are 
 The independent table helps where the first one is blind: it tells "one of the ten" from "something else" (modern balanced +12 points) and leaves classic accuracy alone (+0.7).
 The gain comes from G knowing about text A has never seen, which is the point of a wider scope, but it is measured against ONE kind of outsider (modern fiction), a very
 different era. Not yet shown: that G helps with outsiders of the same era, or that its genre findings are useful in their own right (41%).
+
+## Three tables: authors, classic-era kinds (Gutenberg), modern genres (11 Dec 2026, early afternoon)
+
+examples/two_tables.py. Table A = ten classic authors; K = six kinds of writing from 347 Gutenberg books by 339 other authors (novel, stories, essays, travel, history,
+memoir; from the fetch script, tagged by Gutenberg subject headings, so noisy: "memoir" includes novels with a biography heading); M = eleven modern genres (330 books, 278 authors).
+Held out: all 64 classic books and every second outsider book; each scored by webs that never saw it (nor, for K and M, the same author). Unit 2 has twelve classes: ten authors,
+GUT (a same-era outsider) and MOD (an other-era outsider).
+
+Kind recognition on Gutenberg books: 46.2% per passage (chance 17%): essays 65, stories 63, history 57, travel 41, novel 35, memoir 16 (memoir -> history 197, novel -> stories 280).
+K takes the classic authors for stories (Chesterton 60, Dickens 55, Kipling 46, Twain 44) or essays (Fielding 53, Swift 51): era/style, not clean kinds.
+
+Steady source, 5 passages, share right:
+| reader | classic | GUT (same era) | MOD (other era) | balanced |
+|---|---|---|---|---|
+| A | 88.7% | 25.3% | 54.4% | 56.1% |
+| A + K | 84.5% | 33.5% | 63.9% | 60.6% |
+| A + M | 88.5% | 25.3% | 77.9% | 63.9% |
+| A + K + M | 85.1% | 26.1% | 80.8% | 64.0% |
+
+Source switches (150 streams each): classic <-> MOD: steady 72.8% (A) -> 86.0% (A+M); passages until right twice 3.8 -> 3.3. classic <-> GUT: steady 62.7% (A) vs 67.7% (A+K),
+61.6% (A+M); until right twice 6.1 / 5.8 / 5.3 / 5.7: no clear gain.
+
+Reading: an independent table helps for an outsider of a DIFFERENT era (M: modern 54 -> 78%, classic untouched). For an outsider of the SAME era the gain is small and costs accuracy on the
+real authors (K: GUT +8 points, classic -4). GUT is a catch-all of 339 authors with one or two books each, so "GUT" is not a tight class for unit 2 to learn; and K's own findings
+are noisy (46%). So: the second table is only as useful as its labels and its separation from the first, and "something else of the same era" is not something a handful of
+kind-tables can describe. Better routes: the confidence profile (low margin / low coverage = not one of mine), and more authors in the first table so that fewer outsiders are outsiders.
