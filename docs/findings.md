@@ -1795,3 +1795,13 @@ Windows of 5 passages (3,000 words):
 - combined: 53.6% / 95.3% / 10.7% / 2.7% / 0.792 / 0.860
 
 Reading: the profile route works. Holding the stranger claim rate to about 10%, the system still answers about half the known text at 95-97% right (the answers it does give are far better than the 87-92% it gets when forced to answer every passage). Modern outsiders are easier to refuse than same-era ones, as expected. Same-era strangers stay hard (ROC about 0.79): writers from the same period share enough word pairs that the margin alone cannot always tell "one of mine" from "like one of mine". Coverage alone is the weakest statistic; combined helps against modern text and margin is about as good against same-era text. A bigger author table is the obvious next lever.
+
+## Reset rule on the twelve-class reader
+
+`examples/two_tables.py` (Part 4 and new Part 5), output `docs/other_data/two_tables_reset.txt`. Rule: when two successive passages are both confident (top margin band) and name the same finding in a table, and that finding differs from the one the context was built on, drop the old context and restart from the last two passages. Checked on every table in the variant. 150 streams per switch type, 12 passages then the source changes.
+
+- classic -> modern (another era), A+M: right one passage after the switch 20.7 -> 31.3%, two after 56.0 -> 60.7%, passages until right twice 3.3 -> 3.1; before the switch unchanged (86.0%); 44 resets after the switch, none before. A+K+M: 19.3 -> 30.0% and 52.0 -> 58.7%. A alone: nothing fires (the A table takes modern text for a classic author without a confident change).
+- classic <-> Gutenberg (same era): gain is small (about +1 point at lag 1, no change after); the table cannot see the change, so the rule cannot either.
+- Steady source: 0.00-0.05 false resets per stream, accuracy unchanged (A+M 61.8 vs 61.8%).
+
+Reading: the rule is safe (almost no false resets) and helps exactly where a table can see the change of source, the first passage or two after it; where the tables cannot tell the sources apart it does nothing.

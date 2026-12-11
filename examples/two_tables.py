@@ -257,11 +257,48 @@ def main(vector_file, mdir, gdir, out):
             100 * mean([mean(d["classic"]), mean(d["GUT"]), mean(d["MOD"])]), len(d["classic"]), len(d["GUT"]), len(d["MOD"])))
 
     rng = random.Random(5)
-    say("\nPart 4: the source changes after 12 passages; reader sees the last 5; share right (twelve classes)")
+
+    def read_stream(stream, truth, w, with_reset):
+        """Readers: plain (last 5) and reset (drop the old context when two successive confident findings agree on a new one)."""
+        wins = {v: [] for v in variants}
+        wins_r = {v: [] for v in variants}
+        fires = {v: [] for v in variants}
+        start = {v: 0 for v in variants}
+        cur = {v: {} for v in variants}
+        for t in range(len(stream)):
+            d = decide(w, stream[max(0, t - 4):t + 1])
+            for v in variants:
+                wins[v].append(d[v] == truth[t])
+            if not with_reset:
+                continue
+            for v, tabs in variants.items():
+                if t >= 1:
+                    for tb in tabs:
+                        r0, r1 = stream[t - 1], stream[t]
+                        if r0["s" + tb] % 3 == 2 and r1["s" + tb] % 3 == 2 and r0["f" + tb] == r1["f" + tb]:
+                            old = cur[v].get(tb)
+                            cur[v][tb] = r1["f" + tb]
+                            if old is not None and old != r1["f" + tb] and start[v] < t - 1:
+                                start[v] = t - 1
+                                fires[v].append(t)
+                                break
+            for v in variants:
+                wins_r[v].append(decide_one(w, v, stream[max(start[v], t - 4):t + 1]) == truth[t])
+        return wins, wins_r, fires
+
+    def decide_one(webs, v, rs):
+        s = {c: web_score(webs[v][c], pairs_for(rs, variants[v]), vocab[v]) for c in CLASSES}
+        return max(s, key=s.get)
+
+    say("\nPart 4: the source changes after 12 passages; reader sees the last 5, plain or with the reset rule; share right (twelve classes)")
     for title, pools in (("classic <-> GUT (same era)", (tested, held_gut)), ("classic <-> MOD (another era)", (tested, held_mod))):
         hit = {v: defaultdict(list) for v in variants}
+        hit_r = {v: defaultdict(list) for v in variants}
         pre = {v: [] for v in variants}
+        pre_r = {v: [] for v in variants}
         settle = {v: [] for v in variants}
+        settle_r = {v: [] for v in variants}
+        fb = {v: [0, 0] for v in variants}
         done = 0
         while done < STREAMS:
             first_classic = done % 2 == 0
@@ -272,22 +309,40 @@ def main(vector_file, mdir, gdir, out):
             stream = rec[x][rng.randrange(len(rec[x]) - RUN + 1):][:RUN] + rec[y][rng.randrange(len(rec[y]) - RUN + 1):][:RUN]
             truth = [label(x)] * RUN + [label(y)] * RUN
             w = u2(x, y)
-            wins = {v: [] for v in variants}
-            for t in range(2 * RUN):
-                d = decide(w, stream[max(0, t - 4):t + 1])
-                for v in variants:
-                    wins[v].append(d[v] == truth[t])
+            wins, wins_r, fires = read_stream(stream, truth, w, True)
             for v in variants:
-                pre[v] += wins[v][4:RUN]
-                for lag in range(RUN):
-                    hit[v][min(lag, 5)].append(wins[v][RUN + lag])
-                settle[v].append(next((i for i in range(RUN, 2 * RUN - 1) if wins[v][i] and wins[v][i + 1]), 2 * RUN) - RUN)
+                for W_, H_, P_, S_ in ((wins, hit, pre, settle), (wins_r, hit_r, pre_r, settle_r)):
+                    P_[v] += W_[v][4:RUN]
+                    for lag in range(RUN):
+                        H_[v][min(lag, 5)].append(W_[v][RUN + lag])
+                    S_[v].append(next((i for i in range(RUN, 2 * RUN - 1) if W_[v][i] and W_[v][i + 1]), 2 * RUN) - RUN)
+                for t in fires[v]:
+                    fb[v][t >= RUN] += 1
             done += 1
         say("\n   %s, %d streams" % (title, STREAMS))
-        say("   %-6s %-8s %6s %6s %6s %6s %6s %7s   %s" % ("reader", "before", "lag 0", "lag 1", "lag 2", "lag 3", "lag 4", "lag 5+", "passages until right twice"))
+        say("   %-12s %-8s %6s %6s %6s %6s %6s %7s   %s" % ("reader", "before", "lag 0", "lag 1", "lag 2", "lag 3", "lag 4", "lag 5+", "until right twice  [resets wrong before / after switch]"))
         for v in variants:
-            say("   %-6s %6.1f%%  %5.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %6.1f%%   %.1f" % (
+            say("   %-12s %6.1f%%  %5.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %6.1f%%   %.1f" % (
                 v, 100 * mean(pre[v]), *(100 * mean(hit[v][k]) for k in range(6)), mean(settle[v])))
+            say("   %-12s %6.1f%%  %5.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %6.1f%%   %.1f  [%d / %d]" % (
+                v + " +reset", 100 * mean(pre_r[v]), *(100 * mean(hit_r[v][k]) for k in range(6)), mean(settle_r[v]), *fb[v]))
+
+    say("\nPart 5: steady source (no switch), 12 passages of one book, plain vs reset: share right at passages 5-12, and false resets per stream")
+    steady = {v: [[], [], 0] for v in variants}
+    nst = 0
+    for n in rng.sample(list(rec), min(len(rec), 150)):
+        if len(rec[n]) < RUN:
+            continue
+        st = rec[n][:RUN]
+        w = u2(n)
+        wins, wins_r, fires = read_stream(st, [label(n)] * RUN, w, True)
+        nst += 1
+        for v in variants:
+            steady[v][0] += wins[v][4:]
+            steady[v][1] += wins_r[v][4:]
+            steady[v][2] += len(fires[v])
+    for v in variants:
+        say("   %-6s plain %.1f%%   reset %.1f%%   false resets %.2f per stream (%d streams)" % (v, 100 * mean(steady[v][0]), 100 * mean(steady[v][1]), steady[v][2] / nst, nst))
     f.close()
 
 
