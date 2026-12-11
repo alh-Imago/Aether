@@ -1805,3 +1805,16 @@ Reading: the profile route works. Holding the stranger claim rate to about 10%, 
 - Steady source: 0.00-0.05 false resets per stream, accuracy unchanged (A+M 61.8 vs 61.8%).
 
 Reading: the rule is safe (almost no false resets) and helps exactly where a table can see the change of source, the first passage or two after it; where the tables cannot tell the sources apart it does nothing.
+
+## Calibrated confidence profile (ten authors, real outsiders)
+
+`vm/profile.py` (isotonic calibrator, four levels, `profile()` record), `examples/profile_text.py`, output `docs/other_data/profile_text.txt`, test `tests/test_profile.py`. Windows of 5 passages; score = margin + coverage (z); calibrator fitted on one half of the books/authors and tested on the other, folds swapped; known and stranger windows weighted equally (so a level answers: "if the system said this, how often was it a known author named right?"). Modern strangers were never in the calibration.
+
+| level | windows | known and right | known but wrong | stranger | stated p |
+|---|---|---|---|---|---|
+| confident | 111 | 92.2% | 6.5% | 1.2% | 98% |
+| likely | 347 | 85.8% | 3.3% | 10.8% | 81% |
+| uncertain | 772 | 52.4% | 2.9% | 44.8% | 50% |
+| not one of mine | 2,280 | 21.6% | 5.7% | 72.7% | 20% |
+
+Where the strangers land: same-era 68% "not one of mine", 26% uncertain, 6% likely, 0% confident; modern 83% / 16% / 2% / 0%. Reliability by eighths of the stated range: stated and real are within a few points in all but two groups (stated 0.33, really 0.13; stated 0.15, really 0.27); mean gap 0.064. Stated confidence is a fair guide, a little rough at the low end.

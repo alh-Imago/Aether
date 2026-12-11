@@ -60,13 +60,8 @@ def auc(pos, neg):
     return (r - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
 
 
-def main(vector_file, mdir, gdir, out):
-    f = open(out, "w")
-
-    def say(s=""):
-        print(s, flush=True)
-        f.write(s + "\n")
-
+def prepare(vector_file, mdir, gdir, say):
+    """Builds every passage record (adjusted scores, coverage) for the known books and the outsiders."""
     classic = {n: body(glob.glob(U + "*" + src[1] + "*")[0]) if src[0] == "old" else read_text(src) for n, (a, g, src) in REG.items()}
     tested = [n for n in REG if len(classic[n]) >= 20000]
     gut, mod = corpus(gdir, "G"), corpus(mdir, "M")
@@ -133,12 +128,25 @@ def main(vector_file, mdir, gdir, out):
             mu = mean(r["raw"].values())
             r["adj"] = {a: r["raw"][a] - mu - off[a] for a in AUTHORS}
 
-    def stats_of(rs):
-        adj = {a: sum(r["adj"][a] for r in rs) for a in AUTHORS}
-        order = sorted(AUTHORS, key=lambda a: -adj[a])
-        b = order[0]
-        return {"best": adj[b], "margin": adj[b] - adj[order[1]], "coverage": mean(r["cov"][b] for r in rs)}, b
+    return {"rec": rec, "tested": tested, "gut": gut, "mod": mod, "author": author, "auth": auth}
 
+
+def stats_of(rs):
+    adj = {a: sum(r["adj"][a] for r in rs) for a in AUTHORS}
+    order = sorted(AUTHORS, key=lambda a: -adj[a])
+    b = order[0]
+    return {"best": adj[b], "margin": adj[b] - adj[order[1]], "coverage": mean(r["cov"][b] for r in rs)}, b
+
+
+def main(vector_file, mdir, gdir, out):
+    f = open(out, "w")
+
+    def say(s=""):
+        print(s, flush=True)
+        f.write(s + "\n")
+
+    d = prepare(vector_file, mdir, gdir, say)
+    rec, tested, gut, mod, author, auth = d["rec"], d["tested"], d["gut"], d["mod"], d["author"], d["auth"]
     for K in (1, 5):
         def units(books):
             out = []

@@ -1,0 +1,33 @@
+64 classic books (3770 passages); 360 Gutenberg outsiders (351 authors); 330 modern outsiders (278 authors)
+750 known windows, 1440 Gutenberg stranger windows, 1320 modern stranger windows (5 passages = 3,000 words)
+
+What the windows in each level really were (strangers weighted so known and strangers count equally, as the calibrator assumed)
+   level             windows known and known but  strangers     stated   of known windows
+                                 right     wrong (same era+modern)    p_right
+   confident             111     92.2%      6.5%       1.2%      98.0%   14.1% of known windows
+   likely                347     85.8%      3.3%      10.8%      81.0%   32.0% of known windows
+   uncertain             772     52.4%      2.9%      44.8%      50.4%   25.7% of known windows
+   not one of mine      2280     21.6%      5.7%      72.7%      20.3%   28.1% of known windows
+   same-era strangers   placed: confident 0%, likely 6%, uncertain 26%, not one of mine 68%
+   modern strangers     placed: confident 0%, likely 2%, uncertain 16%, not one of mine 83%
+
+Reliability of the stated p_right (equal-weight known/stranger): stated range -> really right
+   stated 0.06   really right 0.09   (438 windows)
+   stated 0.10   really right 0.07   (439 windows)
+   stated 0.15   really right 0.27   (439 windows)
+   stated 0.30   really right 0.42   (439 windows)
+   stated 0.33   really right 0.13   (438 windows)
+   stated 0.45   really right 0.51   (439 windows)
+   stated 0.56   really right 0.54   (439 windows)
+   stated 0.87   really right 0.88   (439 windows)
+   mean gap between stated and real: 0.064
+
+Example profiles (test windows)
+   known  (Kipling): {'finding': 'Kipling', 'level': 'likely', 'p_right': 0.879, 'runner_up': 'Chesterton', 'gap': 749.11, 'coverage': 0.702, 'consistency': 1}
+   known  (Kipling): {'finding': 'Kipling', 'level': 'uncertain', 'p_right': 0.638, 'runner_up': 'Chesterton', 'gap': 457.36, 'coverage': 0.68, 'consistency': 0.8}
+   known  (Kipling): {'finding': 'Kipling', 'level': 'confident', 'p_right': 0.903, 'runner_up': 'Twain', 'gap': 898.38, 'coverage': 0.732, 'consistency': 1}
+   known  (Kipling): {'finding': 'Kipling', 'level': 'not one of mine', 'p_right': 0.387, 'runner_up': 'Swift', 'gap': 290.28, 'coverage': 0.625, 'consistency': 0.6}
+   gut    (lindsay, anna robertso): {'finding': 'Kipling', 'level': 'not one of mine', 'p_right': 0.316, 'runner_up': 'Stevenson', 'gap': 14.11, 'coverage': 0.644, 'consistency': 0.2}
+   gut    (le gallienne, richard,): {'finding': 'Kipling', 'level': 'uncertain', 'p_right': 0.486, 'runner_up': 'Stevenson', 'gap': 198.15, 'coverage': 0.681, 'consistency': 1}
+   mod    (archer, alex): {'finding': 'Twain', 'level': 'not one of mine', 'p_right': 0.387, 'runner_up': 'Kipling', 'gap': 94.68, 'coverage': 0.675, 'consistency': 0.8}
+   mod    (archer, alex): {'finding': 'Twain', 'level': 'uncertain', 'p_right': 0.486, 'runner_up': 'Kipling', 'gap': 193.31, 'coverage': 0.674, 'consistency': 0.8}
