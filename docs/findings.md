@@ -1700,3 +1700,28 @@ the best compromise: 88% when steady, 66% right one passage after the switch, se
 about one point when steady (91.2 vs 90.2) and about 1.5 once settled; B alone is near chance per passage, so what it adds is association, not recognition. Not yet a
 real gain. What is missing: a rule to drop the old context when a CONFIDENT new finding disagrees with it (reset on surprise), and a second source that is
 more than a weak copy of the first.
+
+## Wider table (kind of writing) and a reset rule (11 Dec 2026, midday)
+
+examples/wider_table.py. 62 books (plays and poetry left out), 3,650 passages of 600 words. Unit G = five kind webs (novel, stories, essays+speeches,
+travel, history+memoir), leave-one-book-out; unit 2 can see (author finding, kind finding) pairs of the same passage.
+
+Kind recognition: 60.1% per passage (chance 20%). But the map of what kind each author's passages are taken for shows G has largely learned the AUTHOR: Austen 98% novel,
+Swift 71% essays, Kipling 55% stories, Chesterton 56% stories, Defoe 62% novel / 35% essays (kinds with few authors: history = 3 books).
+
+| K | unit 1 | sum of scores | unit 2 (A) | unit 2 (A+G) |
+|---|---|---|---|---|
+| 3 | 83.2% | 87.5% | 89.1% | 86.7% |
+| 5 | 82.1% | 91.7% | 92.0% | 89.5% |
+| 9 | 83.6% | 94.5% | 94.0% | 91.5% |
+
+Correcting a passage from its 4 neighbours: unit 2 (A) fixes 403, breaks 51 (91.6% right after); unit 2 (A+G) fixes 382, breaks 105 (89.4%).
+THE WIDER TABLE MADE IT WORSE by 2-3 points: the kind table brings no independent knowledge (it re-learns the author, noisily) and the cross pairs are sparse (62 books).
+
+Reset rule (two successive confident findings naming the same new author drop the old context), 300 switching streams:
+unit 2 (A): right one passage after the switch 17.3% -> 30.7% with reset; steady-state unchanged (91.3%); 73 resets after the switch, 5 false ones in 3,600 steady
+positions. Decay reader: no change (it already forgets; 28 / 71 / 87% at lags 0 / 1 / 2). Unit 2 (A+G) + reset: 3.3 -> 29.3% at lag 1.
+So reset is a cheap, safe improvement for the windowed reader (caught 73 of 300 switches immediately, 5 false alarms); it does not beat fading.
+
+What the wider scope needs: a second table with knowledge that is independent of the first's classes - e.g. kinds learned from MANY authors per kind (not the same ten), or topic
+tables - so its findings carry something the author table does not already have.
