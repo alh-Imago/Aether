@@ -1,0 +1,19 @@
+64 tested books, 3770 passages of 600 words
+
+unit 1 alone, 600-word passages: 80.7% right (all passages)
+   by author (book-weighted): Kipl 91, Dick 67, Defo 68, Twai 83, Stev 65, Swif 83, Fiel 72, Doyl 80, Aust 100, Ches 100
+
+Part 1: does the profile predict the errors? share right by third of each profile item (lowest third -> highest third)
+   margin     58.3%   88.8%   94.9%    (cuts 46.9 / 113)
+   coverage   70.0%   82.9%   89.2%    (cuts 0.635 / 0.705)
+   focus      79.4%   84.8%   77.8%    (cuts 0.435 / 0.568)
+
+Part 2: windows of K successive passages from one book (non-overlapping), right author?
+   K    unit 1 (middle passage)   majority vote   sum of unit-1 scores   unit 2 on the findings
+   3     82.3%                    85.3%           87.9%                  89.9%   (1255 windows)
+   5     82.5%                    88.5%           91.5%                  92.5%   (750 windows)
+   9     82.2%                    92.0%           94.2%                  94.7%   (377 windows)
+
+Part 3: does unit 2 correct unit 1's wrong passages from their neighbours?  (each passage judged from the K passages around it)
+   K=5: of 3514 passages unit 1 is wrong on 676 (19.2%); unit 2 fixes 444, breaks 37 (net +407, 92.3% right after); majority vote fixes 373, breaks 79 (net +294)
+   K=9: of 3258 passages unit 1 is wrong on 631 (19.4%); unit 2 fixes 466, breaks 27 (net +439, 94.1% right after); majority vote fixes 409, breaks 58 (net +351)

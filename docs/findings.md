@@ -1649,3 +1649,32 @@ Design direction agreed with Alan:
 - The output is a PROFILE, not one number: finding, strength, runner-up and gap, coverage (share of the passage's pairs the web has seen), spread of evidence, consistency across successive passages, agreement between units, and the strongest contributing pairs. Usable standalone or fed to an AI as a weighting / associative memory.
 - Next test: run unit 1 over successive passages of each held-out book (finding + profile per passage), build a small unit 2 on sequences of findings across the 64 books, and check (a) whether unit 2 corrects unit 1's wrong passages from their neighbours, (b) whether low coverage / small gap / disagreement between units predict unit 1's errors.
 - Also open: weight for the second unit chosen on held-out books; strangers test on the final ten-author library; malware ceiling (labels or encoder); Parkinson's as a person's own change over time; fix typing validation to use a later session.
+
+## Stacked units: profile and unit 2 (11 Dec 2026, morning)
+
+examples/stacked_text.py. 64 books, 3,770 successive non-overlapping passages of 600 words (at most 60 per book), leave-one-book-out,
+13-bit table. Unit 1 = word web; per passage a profile: finding, margin (best minus second, after offsets), coverage (share of the passage's
+pairs the best author's web has seen), focus (share of the advantage from the strongest 10% of pairs). Unit 2 alphabet = (finding, margin band 1-3), web
+per true author = successive-symbol pairs (+ each symbol with itself) from the findings of other books.
+
+Unit 1 alone: 80.7% right per passage.
+
+Does the profile predict the errors? Share right by third (lowest -> highest):
+margin 58.3 / 88.8 / 94.9%; coverage 70.0 / 82.9 / 89.2%; focus 79.4 / 84.8 / 77.8% (no clear trend, dropped).
+Both margin and coverage separate sound answers from shaky ones.
+
+Windows of K passages from one book (non-overlapping):
+| K | unit 1 alone | majority vote | sum of unit-1 scores | unit 2 on findings |
+|---|---|---|---|---|
+| 3 | 82.3% | 85.3% | 87.9% | 89.9% |
+| 5 | 82.5% | 88.5% | 91.5% | 92.5% |
+| 9 | 82.2% | 92.0% | 94.2% | 94.7% |
+
+Correcting single passages from their neighbours (K passages centred on it): unit 1 wrong on 19.2% (K=5). Unit 2 fixes 444 and breaks 37
+(net +407, 92.3% right after); majority vote fixes 373 and breaks 79 (net +294). K=9: unit 2 fixes 466 / breaks 27 (94.1% right after);
+vote fixes 409 / breaks 58.
+
+Reading: unit 2 beats the vote clearly (it knows the confidence and which authors get confused with which) and the plain sum of unit-1 scores
+narrowly (+2.0 at K=3, +0.5 at K=9): most of the gain is simply continuity, the neighbours. Caveats: (1) assumes the neighbouring passages come
+from one source; a stream that switches author would be dragged back toward the old one (not tested). (2) A training book's findings come from webs that saw
+the held-out book (small leak). (3) Unit 2 is trained on only 64 books of findings.
