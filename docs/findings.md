@@ -1678,3 +1678,25 @@ Reading: unit 2 beats the vote clearly (it knows the confidence and which author
 narrowly (+2.0 at K=3, +0.5 at K=9): most of the gain is simply continuity, the neighbours. Caveats: (1) assumes the neighbouring passages come
 from one source; a stream that switches author would be dragged back toward the old one (not tested). (2) A training book's findings come from webs that saw
 the held-out book (small leak). (3) Unit 2 is trained on only 64 books of findings.
+
+## Source switches part-way (11 Dec 2026, late morning)
+
+examples/switching_test.py. 300 streams: 12 passages (600 words) of a held-out book by author X, then 12 of a held-out book by author Y.
+A reader sees passages one at a time and says who is writing NOW (past passages only). Unit-2 webs leave out both books. Unit A = word web
+(80.7% per passage alone); unit B = sentence rhythm (16.4% per passage alone). Share right, by position:
+
+| reader | before | lag 0 | lag 1 | lag 2 | lag 3 | lag 4 | lag 5+ | passages until right twice |
+|---|---|---|---|---|---|---|---|---|
+| unit 1 (one passage) | 79.2% | 80.3 | 76.7 | 74.3 | 80.7 | 76.3 | 79.8 | 1.8 |
+| vote of last 5 | 87.3% | 1.3 | 7.7 | 63.7 | 82.7 | 86.3 | 87.0 | 3.2 |
+| sum of last 5 | 88.9% | 6.0 | 29.0 | 61.0 | 82.7 | 90.3 | 89.8 | 2.6 |
+| decay 0.6 (old evidence fades) | 88.1% | 29.7 | 66.0 | 77.3 | 86.7 | 85.0 | 88.2 | 1.9 |
+| unit 2 on A's findings (last 5) | 90.2% | 3.3 | 21.7 | 68.0 | 88.0 | 90.7 | 90.2 | 2.7 |
+| unit 2 on A + B findings (last 5) | 91.2% | 3.3 | 21.0 | 69.3 | 87.3 | 91.7 | 91.7 | 2.6 |
+
+Reading: anything that pools passages clings to the old source for two to three passages after a switch (3-6% right at the switch point); unit 2
+with a window of 5 is best when the source is steady (90-91%) and no faster than a plain sum at letting go. A decaying memory (old evidence fades) is
+the best compromise: 88% when steady, 66% right one passage after the switch, settles in 1.9 passages. The second source (B, sentence rhythm) adds
+about one point when steady (91.2 vs 90.2) and about 1.5 once settled; B alone is near chance per passage, so what it adds is association, not recognition. Not yet a
+real gain. What is missing: a rule to drop the old context when a CONFIDENT new finding disagrees with it (reset on surprise), and a second source that is
+more than a weak copy of the first.

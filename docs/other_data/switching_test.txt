@@ -1,0 +1,11 @@
+64 books, 3770 passages of 600 words
+single passages: unit A alone 80.7% right, unit B alone 16.4%
+
+300 streams (12 passages of one author, then 12 of another); share right at each position
+   reader         before        lag 0  lag 1  lag 2  lag 3  lag 4  lag 5+   passages until right twice
+   unit 1            79.2%      80.3%  76.7%  74.3%  80.7%  76.3%   79.8%   1.8
+   vote 5            87.3%       1.3%   7.7%  63.7%  82.7%  86.3%   87.0%   3.2
+   sum 5             88.9%       6.0%  29.0%  61.0%  82.7%  90.3%   89.8%   2.6
+   decay 0.6         88.1%      29.7%  66.0%  77.3%  86.7%  85.0%   88.2%   1.9
+   unit 2 (A)        90.2%       3.3%  21.7%  68.0%  88.0%  90.7%   90.2%   2.7
+   unit 2 (A+B)      91.2%       3.3%  21.0%  69.3%  87.3%  91.7%   91.7%   2.6
