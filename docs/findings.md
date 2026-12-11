@@ -1829,3 +1829,14 @@ Where the strangers land: same-era 68% "not one of mine", 26% uncertain, 6% like
 - Refuse lowest 20%: flat 80.0% / 94.8% / 43.5% / 29.4%; hard 76.8% / 88.5% / 37.2% / 13.3%; feedback 86.4% / 83.6% / 55.6% / 47.5%; feedback2 77.3% / 88.6% / 37.4% / 13.6%.
 
 Reading: on ten authors the hierarchy does not beat the flat table; hard routing keeps about 98% of the accuracy at the 50% claim level while loading a third of the authors (3.3 against 10). Feedback as first built is worse than no feedback: every extra branch tried is another chance to be wrongly accepted, so strangers get through (14.7% / 9.0%). Asking more of the later branches (feedback2) removes that and brings it level with hard routing, no better. The gain of this design is table size, and it should pay when the table holds hundreds of authors; the feedback only helps if the fine confidence is calibrated across the whole procedure rather than per branch.
+
+## Hierarchy with the whole procedure calibrated
+
+`examples/hierarchy_profile.py`, output `docs/other_data/hierarchy_profile.txt`. Each try of a branch (first, second, third in the broad ranking) has its own isotonic calibrator (fine score -> share right; known and stranger windows weighted equally; two folds). Feedback stops at the first try with p >= 0.70, otherwise answers with the best-p try.
+
+At "likely" or better (p >= 0.70):
+- flat: 46.1% of known windows answered, 95.4% right; strangers claimed 6.4% same-era, 1.5% modern; 10 authors loaded; stated-vs-real gap 0.064
+- hard (first branch only): 38.0%, 95.8% right; strangers 3.8% / 1.3%; 3.2 authors loaded; gap 0.035
+- feedback: identical answers to hard (38.0%, 95.8%, 3.8% / 1.3%); 9.3 authors loaded
+
+Reading: with the procedure calibrated, feedback gives no recovery: a window sent to the wrong branch rarely reaches "likely" on its second or third try, so the loop mostly loads all three branches for nothing (9.3 against 3.2 authors) and ends with the same answers. Hard routing is better calibrated than the flat table (gap 0.035 against 0.064) and lets fewer strangers through (3.8% against 6.4% same-era) for the price of answering 8 points fewer known windows (38.0 against 46.1%) at the same 95-96% accuracy, with a third of the table loaded.

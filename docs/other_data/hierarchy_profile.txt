@@ -1,0 +1,34 @@
+64 classic books (3770 passages); 360 Gutenberg outsiders (351 authors); 330 modern outsiders (278 authors)
+
+=== flat ===
+   level             windows known and known but  strangers    stated   share of known
+                                 right     wrong (weighted)   p_right
+   confident             111     92.2%      6.5%       1.2%     98.0%   14.1%
+   likely                347     85.8%      3.3%      10.8%     81.0%   32.0%
+   uncertain             772     52.4%      2.9%      44.8%     50.4%   25.7%
+   not one of mine      2280     21.6%      5.7%      72.7%     20.3%   28.1%
+   at 'likely' or better: 46.1% of known windows answered, 95.4% of those right; strangers claimed 6.4% same-era, 1.5% modern
+   authors loaded per window: 10.0
+   mean gap between stated and real: 0.064
+
+=== hard ===
+   level             windows known and known but  strangers    stated   share of known
+                                 right     wrong (weighted)   p_right
+   confident             146     94.2%      3.6%       2.2%     96.2%   18.0%
+   likely                210     85.9%      4.2%       9.9%     80.8%   20.0%
+   uncertain             476     62.2%      8.6%      29.2%     54.9%   25.2%
+   not one of mine      2678     19.7%     10.0%      70.3%     17.9%   36.8%
+   at 'likely' or better: 38.0% of known windows answered, 95.8% of those right; strangers claimed 3.8% same-era, 1.3% modern
+   authors loaded per window: 3.2
+   mean gap between stated and real: 0.035
+
+=== feedback ===
+   level             windows known and known but  strangers    stated   share of known
+                                 right     wrong (weighted)   p_right
+   confident             146     94.2%      3.6%       2.2%     96.2%   18.0%
+   likely                210     85.9%      4.2%       9.9%     80.8%   20.0%
+   uncertain             476     62.2%      8.6%      29.2%     54.9%   25.2%
+   not one of mine      2678     19.9%      9.8%      70.3%     18.5%   36.8%
+   at 'likely' or better: 38.0% of known windows answered, 95.8% of those right; strangers claimed 3.8% same-era, 1.3% modern
+   authors loaded per window: 9.3
+   mean gap between stated and real: 0.035
