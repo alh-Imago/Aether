@@ -1840,3 +1840,18 @@ At "likely" or better (p >= 0.70):
 - feedback: identical answers to hard (38.0%, 95.8%, 3.8% / 1.3%); 9.3 authors loaded
 
 Reading: with the procedure calibrated, feedback gives no recovery: a window sent to the wrong branch rarely reaches "likely" on its second or third try, so the loop mostly loads all three branches for nothing (9.3 against 3.2 authors) and ends with the same answers. Hard routing is better calibrated than the flat table (gap 0.035 against 0.064) and lets fewer strangers through (3.8% against 6.4% same-era) for the price of answering 8 points fewer known windows (38.0 against 46.1%) at the same 95-96% accuracy, with a third of the table loaded.
+
+## Where this was left (11 Dec 2026)
+
+Parked until more resources are available (the new machine and the large book drive, possibly the new year).
+
+What stands:
+- A single pair-web table with a calibrated confidence profile (`vm/profile.py`) is the core. On ten authors, windows of 3,000 words: at "likely" or better about half the known text is answered, 95-96% right, with a few percent of real outsiders wrongly claimed; stated confidence is within about 6 points of what actually happens.
+- A second table helps only when it holds independent knowledge (another era, another source). Same-data second looks, hierarchy with hard routing, and the feedback loop added no accuracy at this size; hard routing saves about two thirds of the table loaded.
+- The reset rule helps a passage or two after a source change where a table can see the change, and is safe in steady text.
+- Generic front end (`vm/encode.py`) works on other data (typing, malware calls, activity), with the same pair-web engine.
+
+To resume:
+1. Large drive: a local table-building tool that walks folders and writes compact per-author / per-genre pair tables with one shared concept map (needs the top two folder levels and the file formats from the drive).
+2. Re-run `profile_text`, `hierarchy_text` and `hierarchy_profile` on a table of hundreds of authors; this is where hierarchy and feedback should start to matter.
+3. Parked: block-RAM table on Kintex, per-cell expiry, running the best table through the real CLI/card.
