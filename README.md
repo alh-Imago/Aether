@@ -110,6 +110,8 @@ Event-driven computing is well established (dataflow machines, asynchronous
 logic, neuromorphic chips). No novelty is claimed. The idea is close to the
 two-arrival firing model in Imago UniCell, with some overlap with Hex-N.
 
+Applications of the Imago systems on FPGA hardware, one folder per design, are kept in a separate repository: [alh-Imago/Imago-FPGA-Explorations](https://github.com/alh-Imago/Imago-FPGA-Explorations).
+
 ## Licence
 
 Software: MIT (`LICENSE`). Hardware: CERN-OHL-P v2 (`LICENSE-HARDWARE`).
